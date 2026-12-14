@@ -1,8 +1,10 @@
 <img src="https://readme-typing-svg.herokuapp.com?font=Anaheim&size=32&duration=3000&pause=2000&color=1F51FF&width=1000&lines=PICTO-trackr;Inventory+Management+System" alt="Typing SVG" />
-Inventory and requisition management system for the Provincial Information and Communications Technology Office, Cavite. 
+Inventory and requisition management system for the Provincial Information and Communications Technology Office, Cavite.
+
 ![image](docs/pictodev_2_1.png)
 
 ![image](docs/pictodev_2.png)
+
 ## 1. Key features
 
 - Maintains inventory records with item names, descriptions, serial numbers, categories, quantities, units, storage locations, availability statuses and stock thresholds, giving staff a central place to review and update office supplies and equipment.
