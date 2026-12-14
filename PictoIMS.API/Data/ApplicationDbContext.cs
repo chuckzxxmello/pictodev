@@ -7,6 +7,7 @@ namespace PictoIMS.API.Data
     {
         public ApplicationDbContext(DbContextOptions<ApplicationDbContext> options) : base(options) { }
 
+        public DbSet<AuditActivity> AuditActivities { get; set; } = null!;
         public DbSet<User> Users { get; set; } = null!;
         public DbSet<PictoInventory> PictoInventories { get; set; } = null!;
         public DbSet<RequisitionForm> RequisitionForms { get; set; } = null!;

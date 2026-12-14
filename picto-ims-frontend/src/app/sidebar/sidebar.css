@@ -1,154 +1,28 @@
-.sidebar {
-  top: 0;
-  left: 0;
-  height: 100vh;
-  width: 70px; /* collapsed */
-  background: #253c90;
-  color: #f9fafb;
-  transition: width 0.3s ease-in-out;
-  display: flex;
-  flex-direction: column;
-  flex-shrink: 0;
-  position: sticky;
-
+:host { width:var(--rail); flex:none }
+nav {
+  position:fixed; inset:0 auto 0 0; z-index:12; width:var(--rail); padding:16px 10px;
+  display:flex; flex-direction:column; gap:10px; overflow:hidden auto; scrollbar-width:thin;
+  background:linear-gradient(165deg,#184eb3,#123581 48%,#0b255b);
+  color:white; box-shadow:3px 0 16px #15357912; transition:width .2s ease;
 }
-
-/* All text elements that need to be hidden */
-.sidebar .sidebar-text-to-hide {
-  display: none;
-  opacity: 0;
-  white-space: nowrap;
-  transition: opacity 0.3s ease;
+nav.open, nav:has(:focus-visible) { width:232px; box-shadow:6px 0 24px #142e5e26 }
+@media (hover:hover) { nav:hover { width:232px; box-shadow:6px 0 24px #142e5e26 } }
+.links { display:grid; gap:6px; margin-block:12px auto }
+a, button, .profile {
+  display:grid; grid-template-columns:calc(var(--rail) - 20px) minmax(0,1fr);
+  align-items:center; min-height:46px; width:100%; padding:0; border:0; border-radius:11px;
+  text-decoration:none; font:600 13px var(--font); color:#edf4ff; background:none; text-align:left;
 }
-
-/* When the sidebar is hovered, show the text elements */
-.sidebar:hover .sidebar-text-to-hide {
-  display: inline-block; /* or 'block', depending on the element */
-  opacity: 1;
-}
-
-/* Fix the user info display */
-.sidebar-user {
-  margin-top: 10px; /* Adjust spacing as needed */
-  text-align: left;
-}
-.sidebar-user .sidebar-text-to-hide {
-  display: none;
-}
-.sidebar:hover .sidebar-user .sidebar-text-to-hide {
-  display: inline-block;
-}
-
-
-.sidebar:hover {
-  width: 220px; /* expanded */
-}
-
-/* Header */
-.sidebar-header {
-  text-align: center;
-  padding: 16px;
-}
-.sidebar-title {
-  font-size: 1.25rem;
-  font-weight: bold;
-  white-space: nowrap;
-  overflow: hidden;
-}
-
-/* User info */
-.sidebar-user {
-  font-size: 0.875rem;
-  color: #d1d5db;
-  white-space: nowrap;
-  display: none;
-}
-.sidebar:hover .sidebar-user {
-  display: block;
-
-}
-
-/* Menu */
-.sidebar-menu ul {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.sidebar-menu li a {
-  display: flex;
-  align-items: center;
-  justify-content: center; /* icons centered when collapsed */
-  gap: 12px;
-  padding: 12px;
-  text-decoration: none;
-  color: inherit;
-  border-radius: 6px;
-  transition: all 0.3s;
-}
-
-.sidebar:hover .sidebar-menu li a {
-  justify-content: flex-start; /* align left when expanded */
-  padding-left: 20px;
-}
-
-.sidebar-menu li a:hover {
-  background: #3a52b7;
-}
-
-/* Icons */
-.menu-img,
-mat-icon {
-  width: 20px;
-  height: 20px;
-  flex-shrink: 0;
-}
-
-.logo-img,
-mat-icon {
-  width: 40px;
-  height: auto;
-  flex-shrink: 0;
-}
-
-.sidebar:hover .logo-img,
-mat-icon {
-  width: 120px;
-  height: auto;
-  flex-shrink: 0;
-  transition: 0.3s;
-}
-
-/* Hide labels by default */
-.sidebar-menu li a span,
-.sidebar-footer a span {
-  display: none;
-  white-space: nowrap;
-}
-.sidebar:hover .sidebar-menu li a span,
-.sidebar:hover .sidebar-footer a span {
-  display: inline-block;
-}
-
-/* Footer (logout) */
-.sidebar-footer {
-  margin-top: auto;
-  padding: 12px 0;
-}
-.sidebar-footer a {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-  color: inherit;
-  text-decoration: none;
-  padding: 12px;
-  transition: all 0.3s;
-}
-.sidebar:hover .sidebar-footer a {
-  justify-content: flex-start;
-  padding-left: 20px;
-}
-.sidebar-footer a:hover {
-  background: #3a52b7;
-}
+img, svg, b { justify-self:center; width:21px }
+span { overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
+.brand { font-size:18px; font-weight:800; letter-spacing:-.6px }
+.brand img { width:38px; background:white; border-radius:50% }
+strong { color:#b7e2ff; font-weight:500 }
+a:hover,button:hover { background:#ffffff17 }
+a.active { background:#fff; color:#1348ab }
+a.active img { filter:brightness(0) saturate(100%) invert(24%) sepia(93%) saturate(1757%) hue-rotate(209deg) }
+a:focus-visible,button:focus-visible { outline:2px solid #80d9ff }
+.profile { padding-top:16px; border-radius:0; border-top:1px solid #ffffff30 }
+b { display:grid; place-items:center; width:32px; aspect-ratio:1; border-radius:50%; background:#d9eaff; color:#133e93 }
+small { display:block; margin-top:3px; color:#b6d6ff }
+@media (prefers-reduced-motion:reduce) { nav { transition:none } }

@@ -82,8 +82,8 @@ import { MatCheckboxModule } from '@angular/material/checkbox';
           <mat-form-field appearance="outline" class="form-field" *ngIf="form.get('changePassword')?.value">
             <mat-label>New Password *</mat-label>
             <input matInput [type]="hidePassword ? 'password' : 'text'" formControlName="password" placeholder="Enter new password">
-            <button mat-icon-button matSuffix (click)="hidePassword = !hidePassword" type="button">
-              <mat-icon>{{hidePassword ? 'visibility_off' : 'visibility'}}</mat-icon>
+            <button mat-button matSuffix (click)="hidePassword = !hidePassword" type="button">
+              {{ hidePassword ? 'Show' : 'Hide' }}
             </button>
             <mat-error *ngIf="form.get('password')?.hasError('required')">Password is required</mat-error>
             <mat-error *ngIf="form.get('password')?.hasError('minlength')">Password must be at least 6 characters long</mat-error>
@@ -93,8 +93,8 @@ import { MatCheckboxModule } from '@angular/material/checkbox';
           <mat-form-field appearance="outline" class="form-field" *ngIf="form.get('changePassword')?.value">
             <mat-label>Confirm New Password *</mat-label>
             <input matInput [type]="hideConfirmPassword ? 'password' : 'text'" formControlName="confirmPassword" placeholder="Confirm new password">
-            <button mat-icon-button matSuffix (click)="hideConfirmPassword = !hideConfirmPassword" type="button">
-              <mat-icon>{{hideConfirmPassword ? 'visibility_off' : 'visibility'}}</mat-icon>
+            <button mat-button matSuffix (click)="hideConfirmPassword = !hideConfirmPassword" type="button">
+              {{ hideConfirmPassword ? 'Show' : 'Hide' }}
             </button>
             <mat-error *ngIf="form.get('confirmPassword')?.hasError('required')">Please confirm your password</mat-error>
             <mat-error *ngIf="form.hasError('passwordMismatch') && form.get('confirmPassword')?.touched">Passwords do not match</mat-error>
@@ -108,19 +108,7 @@ import { MatCheckboxModule } from '@angular/material/checkbox';
         </div>
       </form>
     </div>
-  `,
-  styles: [`
-    .dialog-container { padding: 0; max-width: 500px; }
-    .dialog-title { display: flex; align-items: center; gap: 8px; margin-bottom: 16px; color: #1976d2; }
-    .title-icon { font-size: 24px; }
-    .dialog-form { display: flex; flex-direction: column; gap: 16px; }
-    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-    .form-field.full-width { grid-column: 1 / -1; }
-    .change-password-checkbox { margin: 8px 0; }
-    .dialog-actions { display: flex; gap: 12px; justify-content: flex-end; margin-top: 24px; padding-top: 16px; border-top: 1px solid #e0e0e0; }
-    .cancel-btn { color: #666; }
-    @media (max-width: 600px) { .form-grid { grid-template-columns: 1fr; } }
-  `]
+  `
 })
 export class UserEditDialogComponent implements OnInit {
   private fb = inject(FormBuilder);

@@ -1,3 +1,4 @@
+import { TablePager, TablePaging } from '../tables/table-pager';
 import { Component, inject, signal, OnInit, OnDestroy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
@@ -8,11 +9,10 @@ import { ReactiveFormsModule, FormBuilder, FormsModule } from '@angular/forms';
 import { MatTableModule } from '@angular/material/table';
 import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatButtonModule } from '@angular/material/button';
-import { MatIconModule } from '@angular/material/icon';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
-import { Subscription, debounceTime, distinctUntilChanged, firstValueFrom, Subject } from 'rxjs';
+import { EMPTY, Subject, Subscription, catchError, debounceTime, merge, startWith, switchMap } from 'rxjs';
 import { SidebarComponent } from '../../sidebar/sidebar.components';
 import {
   RequisitionsService,
@@ -31,6 +31,7 @@ import { AuthService } from '../../services/auth.service';
   standalone: true,
   // Add FormsModule to the imports array
   imports: [
+    TablePager,
     CommonModule,
     RouterModule,
     ReactiveFormsModule,
@@ -38,7 +39,6 @@ import { AuthService } from '../../services/auth.service';
     MatTableModule,
     MatCheckboxModule,
     MatButtonModule,
-    MatIconModule,
     MatFormFieldModule,
     MatInputModule,
     MatSelectModule,
@@ -46,15 +46,16 @@ import { AuthService } from '../../services/auth.service';
   ],
   template: `
   <div class="layout">
-    <app-sidebar [class.collapsed]="isCollapsed" (toggle)="isCollapsed = !isCollapsed"></app-sidebar>
+    <app-sidebar />
 
     <div class="content">
       <header class="top-header">
         <div class="header-left">
-          <h2>Requisitions</h2>
+          <h1>Requisitions</h1>
+          <p>Requests, approvals and releases</p>
         </div>
         <div class="header-right">
-          <img src="assets/images/header-right.png" alt="pgc logo" class="header-img">
+          <img src="assets/images/header-right.png" alt="Provincial Government of Cavite" class="header-img">
         </div>
       </header>
 
@@ -63,16 +64,15 @@ import { AuthService } from '../../services/auth.service';
 
           <div class="table-controls">
             <div class="controls-left">
+              @if (getSelectedCount()) { <span class="pictoselected">{{ getSelectedCount() }} selected</span> }
               <button mat-stroked-button (click)="exportCSV()">Export CSV</button>
 
-              <ng-container *ngIf="userRole !== 'User'">
-                <button mat-stroked-button color="primary" (click)="openAddDialog()">Add</button>
-                <button mat-stroked-button [disabled]="!getSelectedItem()"
+              <ng-container *ngIf="isAdmin() || isManager()">
+                <button mat-stroked-button class="add-btn" (click)="openAddDialog()">+ Add request</button>
+                <button mat-stroked-button [disabled]="getSelectedCount() !== 1"
                         (click)="openEditDialog(getSelectedItem()!)">Edit</button>
                 <button mat-stroked-button color="warn" [disabled]="getSelectedCount()===0"
-                        (click)="openDeleteDialog(getSelectedItems())">
-                  Delete
-                </button>
+                        (click)="openDeleteDialog(getSelectedItems())">Archive</button>
               </ng-container>
 
               
@@ -80,34 +80,41 @@ import { AuthService } from '../../services/auth.service';
 
             <div class="controls-right" [formGroup]="searchForm">
               <mat-form-field appearance="outline" subscriptSizing="dynamic">
-                <mat-label>Search by RS Number</mat-label>
+                <mat-label>RS Number</mat-label>
                 <input matInput formControlName="rsNumber" placeholder="Enter RS...">
               </mat-form-field>
 
               <mat-form-field appearance="outline" subscriptSizing="dynamic">
-                <mat-label>Search by RF Number</mat-label>
+                <mat-label>RF Number</mat-label>
                 <input matInput formControlName="rfNumber" placeholder="Enter RF...">
               </mat-form-field>
             
               <mat-form-field appearance="outline" subscriptSizing="dynamic">
-                <mat-label>Search by Requester</mat-label>
+                <mat-label>Requester</mat-label>
                 <input matInput formControlName="requesterName" placeholder="Enter name...">
               </mat-form-field>
 
               <mat-form-field appearance="outline" subscriptSizing="dynamic">
-                <mat-label>Search by Department</mat-label>
+                <mat-label>Department</mat-label>
                 <input matInput formControlName="department" placeholder="Enter department...">
               </mat-form-field>
 
+              <label class="pictofilter">Workflow
+                <select formControlName="status">
+                  <option value="">All statuses</option><option>Pending</option><option>Checked</option>
+                  <option>Approved</option><option>Issued</option><option>Completed</option>
+                </select>
+              </label>
+              <app-table-pager [paging]="paging" [total]="dataSource().length" />
             </div>
           </div>
 
           <div class="table-container">
-              <table mat-table [dataSource]="dataSource()" class="data-table">
+              <table mat-table [dataSource]="paging.slice(dataSource())" class="data-table">
 
                 <ng-container matColumnDef="select">
                   <th mat-header-cell *matHeaderCellDef>
-                    <mat-checkbox [checked]="isAllSelected()" [indeterminate]="isIndeterminate()" (change)="toggleAllSelection()"></mat-checkbox>
+                    <mat-checkbox aria-label="Select all rows on this page" [checked]="isAllSelected()" [indeterminate]="isIndeterminate()" (change)="toggleAllSelection()"></mat-checkbox>
                   </th>
                   <td mat-cell *matCellDef="let row">
                     <mat-checkbox [(ngModel)]="row.selected" (ngModelChange)="$event ? null : clearSelection()"></mat-checkbox>
@@ -152,6 +159,11 @@ import { AuthService } from '../../services/auth.service';
                 <ng-container matColumnDef="dateRequested">
                   <th mat-header-cell *matHeaderCellDef>Date Requested</th>
                   <td mat-cell *matCellDef="let element">{{ element.dateRequested | date:'short' }}</td>
+                </ng-container>
+
+                <ng-container matColumnDef="workflowStatus">
+                  <th mat-header-cell *matHeaderCellDef>Status</th>
+                  <td mat-cell *matCellDef="let element"><span class="pictostatus">{{ element.workflowStatus }}</span></td>
                 </ng-container>
 
                 <ng-container matColumnDef="checkedByName">
@@ -217,116 +229,17 @@ import { AuthService } from '../../services/auth.service';
                 <tr mat-header-row *matHeaderRowDef="displayedColumns"></tr>
                 <tr mat-row *matRowDef="let row; columns: displayedColumns;" [class.selected-row]="row.selected"></tr>
               </table>
+            @if (!dataSource().length) { <div class="no-data">No matching records.</div> }
             </div>
 
         </div>
       </div>
     </div>
   </div>
-  `,
-  styles: [`
-    .sidebar {
-      position: sticky;
-    }
-
-    .layout {
-      display: flex;
-    }
-
-    .content { flex:1; padding:10px; width:100%; }
-    .top-header { 
-      height: 60px; 
-      background: white; 
-      display: flex; 
-      justify-content: space-between; 
-      align-items: center; 
-      padding: 0 24px; 
-      box-shadow: 0 2px 4px rgba(0,0,0,0.05);
-      border-bottom: 1px solid #e5e7eb;
-    } 
-    .content-area { padding:24px; flex:1; }
-    .header-img {
-      width: auto;
-      height: 60px;
-      padding-bottom: 10px;
-
-    }
-    .table-section { background:white; border-radius:12px; overflow:hidden; border:1px solid #e5e7eb; }
-    .table-controls { display:flex; justify-content:space-between; padding:20px 24px; border-bottom:1px solid #f3f4f6; flex-wrap: wrap; }
-    .controls-left { display:flex; gap:8px; }
-    .controls-right { display:flex; gap:8px; flex-wrap: wrap; }
-
-    /* Apply a consistent border-radius to all buttons in the group */
-    .controls-left button {
-      border-radius: 10px;
-      height: 47px;
-    }
-
-    /* Hover effect for the Export button */
-    .export-btn:hover {
-      background-color: #28a745 !important; /* Green */
-      color: white !important;
-    }
-
-    /* Hover effect for the Add button */
-    .add-btn:hover {
-      background-color: #253c90 !important; /* Blue */
-      color: white !important;
-    }
-
-    /* Hover effect for the Edit button */
-    .edit-btn:hover {
-      background-color: #ffc005ff !important; /* Yellow */
-      color: black !important;
-    }
-
-    /* Hover effect for the Delete button */
-    .delete-btn:hover {
-      background-color: #dc3545 !important; /* Red */
-      color: white !important;
-    }
-
-    .table-container { overflow-x:auto; }
-    .data-table { width:100%; border-spacing:0; font-size:0.875rem; }
-    .data-table th { background:#f9fafb; padding:16px 12px; font-weight:600; border-bottom:2px solid #e5e7eb; text-align:left; }
-    .data-table td { padding:12px; border-bottom:1px solid #f3f4f6; }
-    .selected-row { background-color:#eff6ff !important; }
-    .data-table tr:hover { background-color:#f9fafb; }
-
-    .search-container {
-      display: flex;
-      align-items: center;
-      border: 1px solid #000000;
-      border-radius: 10px;
-      padding-top: 0;
-      padding: 5px;
-    }
-
-    .search-input {
-      border: none;
-      outline: none;
-      flex-grow: 1;
-      padding: 8px 15px;
-      font-size: 16px;
-      font-family: Montserrat;
-    }
-
-    .search-input:focus {
-      outline: none;
-    }
-
-    .search-icon-container {
-      padding: 0 10px;
-    }
-
-    .search-icon {
-      width: 20px;
-      height: 20px;
-      fill: #000000ff;
-    }
-  `]
+  `
 })
 export class Requisitions implements OnInit, OnDestroy {
+  readonly paging = new TablePaging();
   private service = inject(RequisitionsService);
   private dialog = inject(MatDialog);
   private snack = inject(MatSnackBar);
@@ -334,30 +247,34 @@ export class Requisitions implements OnInit, OnDestroy {
   private auth = inject(AuthService);
 
   private subscriptions = new Subscription();
+  private readonly reload = new Subject<void>();
   userRole = ''; // track role
   currentUser = this.auth.getCurrentUser();
 
-    ngOnInit() {
-    try {
-      // Get role from AuthService
-      const user = this.auth.getCurrentUser(); // use 'auth' instead of 'authService'
-      this.userRole = (user?.role as 'User' | 'Manager' | 'Admin') || '';
-
-      // Load requisitions
-      this.loadRequisitions();
-
-      // Setup search form listener
-      const searchSub = this.searchForm.valueChanges.pipe(
-        debounceTime(400),
-        distinctUntilChanged()
-      ).subscribe(() => {
-        this.searchRequisitions();
-      });
-      this.subscriptions.add(searchSub);
-    } catch (error) {
-      console.error('Error loading requisitions:', error);
-      this.snack.open('Error loading requisitions', 'OK', { duration: 3000 });
-    }
+  ngOnInit() {
+    this.userRole = this.auth.getCurrentUser()?.role ?? '';
+    this.subscriptions.add(merge(this.reload, this.searchForm.valueChanges.pipe(debounceTime(300))).pipe(
+      startWith(undefined),
+      switchMap(() => {
+        const query = this.searchForm.getRawValue();
+        const params: SearchParams = {
+          requesterName: query.requesterName?.trim() || undefined,
+          department: query.department?.trim() || undefined,
+          rsNumber: query.rsNumber?.trim() || undefined,
+          rfNumber: query.rfNumber?.trim() || undefined,
+          status: query.status || undefined
+        };
+        const result = Object.values(params).some(Boolean) ? this.service.search(params) : this.service.getAll();
+        return result.pipe(catchError(error => {
+          console.error(error);
+          this.snack.open('Could not load requisitions', 'OK', { duration: 3000 });
+          return EMPTY;
+        }));
+      })
+    ).subscribe(requisitions => {
+      this.paging.reset();
+      this.dataSource.set(requisitions);
+    }));
   }
 
   ngOnDestroy() {
@@ -374,8 +291,6 @@ export class Requisitions implements OnInit, OnDestroy {
   isAdmin(): boolean {
     return this.userRole === 'Admin';
   }
-
-  isCollapsed = false;
   dataSource = signal<RequisitionForm[]>([]);
   displayedColumns = [
     'select', 
@@ -387,6 +302,7 @@ export class Requisitions implements OnInit, OnDestroy {
     'department', 
     'purpose', 
     'dateRequested', 
+    'workflowStatus',
     'checkedByName', 
     'checkedByPosition', 
     'checkedByDate', 
@@ -406,45 +322,8 @@ export class Requisitions implements OnInit, OnDestroy {
     department: [''],
     rsNumber: [''],
     rfNumber: [''],
-    startDate: [''],
-    endDate: ['']
+    status: ['']
   });
-
-  async loadRequisitions() {
-    try {
-      this.searchForm.reset({ 
-        requesterName: '', 
-        department: '', 
-        rsNumber: '', 
-        rfNumber: '', 
-      }, { emitEvent: false });
-      const requisitions = await firstValueFrom(this.service.getAll());
-      this.dataSource.set(requisitions.map(r => ({ ...r, selected: false })));
-    } catch (error) {
-      console.error(error);
-      this.snack.open('Error loading requisitions', 'OK', { duration: 3000 });
-    }
-  }
-
-  searchRequisitions() {
-    const raw = this.searchForm.getRawValue();
-    const params: SearchParams = {
-        requesterName: raw.requesterName || undefined,
-        department: raw.department || undefined,
-        rsNumber: raw.rsNumber || undefined,
-        rfNumber: raw.rfNumber || undefined,
-    };
-
-    // Remove empty properties
-    Object.keys(params).forEach(key => 
-        (params as any)[key] === undefined && delete (params as any)[key]
-    );
-
-    this.service.search(params).subscribe({
-        next: (requisitions) => this.dataSource.set(requisitions.map(r => ({ ...r, selected: false }))),
-        error: (e) => this.snack.open('Failed to perform search', 'OK', { duration: 3000 })
-    });
-}
 
   /** --- Add Dialog --- */
   openAddDialog() {
@@ -456,8 +335,8 @@ export class Requisitions implements OnInit, OnDestroy {
 
   private addRequisition(data: Partial<RequisitionForm>) {
     this.service.create(data).subscribe({
-      next: r => {
-        this.dataSource.set([r, ...this.dataSource()]);
+      next: () => {
+        this.reload.next();
         this.snack.open('Requisition added successfully', 'OK', { duration: 2000 });
       },
       error: e => {
@@ -481,12 +360,8 @@ export class Requisitions implements OnInit, OnDestroy {
 
   private updateRequisition(id: string, data: Partial<RequisitionForm>) {
     this.service.update(id, data).subscribe({
-      next: r => {
-        // Find the item in the data source and update it with the DATA you sent,
-        // not the potentially incomplete RESPONSE 'r' from the server.
-        this.dataSource.set(this.dataSource().map(x => 
-          x.rfId === id ? { ...x, ...data, selected: x.selected } : x // <-- CHANGE 'r' TO 'data' HERE
-        ));
+      next: () => {
+        this.reload.next();
         this.snack.open('Updated successfully', 'OK', { duration: 2000 });
       },
       error: e => {
@@ -530,9 +405,10 @@ export class Requisitions implements OnInit, OnDestroy {
   }
 
   /** --- Selection Methods --- */
-  isAllSelected() { return this.dataSource().length > 0 && this.dataSource().every(r => r.selected); }
-  isIndeterminate() { const c = this.getSelectedCount(); return c > 0 && c < this.dataSource().length; }
-  toggleAllSelection() { const allSelected = this.isAllSelected(); this.dataSource.update(values => values.map(r => ({ ...r, selected: !allSelected }))); }
+  isAllSelected(): boolean { return this.paging.allSelected(this.dataSource()); }
+  isIndeterminate(): boolean { return this.paging.isIndeterminate(this.dataSource()); }
+  toggleAllSelection(): void { this.dataSource.update(rows => this.paging.toggleSelection(rows)); }
+
   getSelectedCount() { return this.dataSource().filter(r => r.selected).length; }
   getSelectedItem() {
     const selected = this.dataSource().filter(r => r.selected);

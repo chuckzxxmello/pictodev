@@ -1,8 +1,8 @@
-import 'zone.js/node'; // This matches the "./node" export from package.json
-import { bootstrapApplication } from '@angular/platform-browser';
+import 'zone.js/node';
+import { bootstrapApplication, BootstrapContext } from '@angular/platform-browser';
 import { App } from './app/app';
 import { config } from './app/app.config.server';
 
-const bootstrap = () => bootstrapApplication(App, config);
+const bootstrap = (context: BootstrapContext) => bootstrapApplication(App, config, context);
 
-export default bootstrap;
+export default bootstrap;	

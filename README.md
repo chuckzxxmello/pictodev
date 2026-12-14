@@ -1,221 +1,234 @@
-<img src="https://readme-typing-svg.herokuapp.com?font=Anaheim&size=32&duration=3000&pause=2000&color=1F51FF&width=1000&lines=PICTO-TRACKER;Inventory+Management+System" alt="Typing SVG" />
+<img src="https://readme-typing-svg.herokuapp.com?font=Anaheim&size=32&duration=3000&pause=2000&color=1F51FF&width=1000&lines=PICTO-trackr;Inventory+Management+System" alt="Typing SVG" />
+Inventory and requisition management system for the Provincial Information and Communications Technology Office, Cavite. 
+![image](docs/pictodev_2_1.png)
 
-## Installation Guide
+![image](docs/pictodev_2.png)
+## 1. Key features
 
-### 1. Prerequisites (Download & Install)
+- Maintains inventory records with item names, descriptions, serial numbers, categories, quantities, units, storage locations, availability statuses and stock thresholds, giving staff a central place to review and update office supplies and equipment.
+- Highlights inventory at or below its configured stock threshold and lists unavailable items, helping staff identify records that need stock review or replenishment.
+- Manages requisition records with RS and RF numbers, requester details, departments, purposes and request dates, allowing authorized staff to create, search and update requests throughout their workflow.
+- Tracks requisition checking, approval, issuance and receipt through the responsible personnel and recorded dates, with workflow statuses and date sequence validation to help maintain consistent request records.
+- Provides a dashboard with inventory distribution by category, recent items, stock alerts, recent requisitions and archived stock totals, with search and period filters for reviewing the displayed records.
+- Archives inventory and requisition records individually or in batches, preserving their details separately from active records and restricting permanent deletion to administrators.
+- Provides administrator tools for creating and editing accounts, assigning Admin, Manager and User roles, changing passwords and deleting accounts, with safeguards against removing the last administrator.
+- Restricts application screens and API operations by account role, allowing regular users to view inventory and requisitions, managers to maintain operational records and administrators to manage accounts and review audit activity.
+- Records sign-ins, account and role changes, inventory and requisition changes, and denied access to protected operations in an administrator-only Role Audit screen, including the acting account, role, time and affected record or fields where available.
+- Supports table search, requisition workflow filters, page navigation and selectable page sizes of 10, 25 or 100 rows, making larger inventories, request lists and audit records easier to browse.
+- Exports inventory, archive and dashboard table records as CSV files for use in spreadsheet applications and office reporting.
+- Provides a responsive blue-and-white interface with sidebar navigation, consistent forms and dialogs, and layouts that adapt to smaller screens.
+- Includes a Windows setup script that checks development dependencies, restores Angular and .NET packages, initializes a new PostgreSQL database and creates the first administrator account while preserving records in an existing installation.
 
-Ensure the following are installed on your system:
+## 2. System architecture
 
-- **Node.js**: Version **20+**.
-  - To check your version: `node -v`
+The browser runs via the Angular interface. The requests to `/api` pass through the Angular development proxy or the bundled Express server to the ASP.NET Core API. The API checks authentication and permissions before using application services and Entity Framework Core to access PostgreSQL.
 
-- **Angular CLI**:
-  - To check your version: `ng version`
-  - If not installed globally, it will be installed later.
-
-- **.NET 9 SDK**: Version **9+**.
-  - To check your version: `dotnet --version`
-
-- **PostgreSQL 17.5**:
-  - Install from the [official PostgreSQL website](https://www.postgresql.org/download/windows/).
-  - **During installation, set the default username to postgres and password to admin123#!**.
-
-### 2. Get the Code
-
-Open **CMD as Administrator** and choose your desired directory.
-
-- **Clone the repository**:
-  ```bash
-  git clone https://github.com/chuckzxxmello/pictodev.git
-  ```
-
-- **Alternatively, Download ZIP**: Go to the [GitHub Online Repository](https://github.com/chuckzxxmello/pictodev), download the ZIP file, and extract it to your desired directory.
-
-## Configuration
-
-### 1. Identify Your IP Address
-
-Open Command Prompt and type `ipconfig`. Look for your IPv4 Address. It will look something like this:
-
-```
-IPv4 Address. . . . . . . . . . . : 192.168.1.7 (This is your local IP address).
+```mermaid
+flowchart LR
+    Person["Admin, Manager or User"] --> UI["Angular 20 interface"]
+    UI --> Proxy["Same-origin /api proxy"]
+    Proxy --> Auth["ASP.NET Core 9<br/>JWT and account validation"]
+    Auth --> Controllers["Role-protected controllers"]
+    Controllers --> Services["Inventory, requisition<br/>and account services"]
+    Services --> EF["Entity Framework Core<br/>Npgsql provider"]
+    EF --> DB[("PostgreSQL<br/>Inventory, requisitions,<br/>archives, users and audit activity")]
+    Services --> Audit["AuditTrail"]
+    Audit --> EF
+    Controllers --> UI
 ```
 
-### 2. Update Configuration Files
+## 3. Userflow
 
-You need to replace `192.168.1.7` (or your previous IP) with **your actual IPv4 Address** in the following files:
+### Sign-in and access
 
-- **Frontend Folder**:
-  - `pictodev/picto-ims-front-end/server.ts`
-  - `pictodev/picto-ims-front-end/package.json`
-  - `pictodev/picto-ims-front-end/serverconfig.ts`
-  - `pictodev/picto-ims-front-end/src/app/services/auth.service.ts` (Specifically, replace the hardcoded IP in API_BASE_URL if present, ensuring it points to your backend server API, e.g., `private readonly API_BASE_URL = 'http://YOUR_IP_ADDRESS:5265/api/Requisition';`).
+The API verifies the account behind each authenticated request. Page navigation and API permissions both depend on the assigned role.
 
-- **Backend Folder**:
-  - `pictodev/PictoIMS.API/proxy-conf.json`
-  - `pictodev/PictoIMS.API/appsettings.json`
-  - `pictodev/PictoIMS.API/Properties/launchSettings.json`
-  - `pictodev/PictoIMS.API/Program.cs` (Main configuration for the backend server).
-
-### 3. Add Firewall Exception
-
-Add an **Inbound Rule** in Windows Firewall for **port 5265**:
-
-1. Search for "Windows Defender Firewall with Advanced Security" in the Windows search bar.
-2. In the left pane, click **Inbound Rules**.
-3. In the right pane, click **New Rule...**.
-4. Select **Port** and click Next.
-5. Select **TCP** and enter `5265` in "Specific local ports". Click Next.
-6. Select **Allow the connection** and click Next.
-7. Ensure all profiles (Domain, Private, Public) are checked, then click Next.
-8. Give the rule a **Name** (e.g., "PictoIMS Backend") and click Finish.
-
-### 4. Configure PostgreSQL to Listen on Your IP
-
-Open **CMD as Administrator**.
-
-1. Navigate to your PostgreSQL data directory:
-   ```bash
-   cd "C:\Program Files\PostgreSQL\17\data"
-   ```
-
-2. Open the `postgresql.conf` file (you can use `notepad postgresql.conf`).
-
-3. Find the line `listen_addresses = 'localhost'` and change it to `listen_addresses = '*'`. Save and close the file.
-
-4. Reload the PostgreSQL configuration. From the PostgreSQL bin directory (e.g., `C:\Program Files\PostgreSQL\17\bin`), open psql and execute:
-   ```sql
-   psql -U postgres
-   -- Enter password: admin123#!
-   ALTER SYSTEM SET listen_addresses = '*';
-   SELECT pg_reload_conf();
-   ```
-
-## Installing the System
-
-### 1. Prepare and Run Backend
-
-Open **one CMD as Administrator**.
-
-1. Navigate to the backend folder:
-   ```bash
-   cd C:\Users\<your_directory>\pictodev\PictoIMS.API
-   ```
-
-2. Build the backend:
-   ```bash
-   dotnet build
-   ```
-
-3. Run the backend server (do not close this CMD terminal):
-   ```bash
-   dotnet run --urls "http://0.0.0.0:5265"
-   ```
-
-### 2. Prepare and Run Frontend
-
-Open a **second CMD as Administrator**.
-
-1. Navigate to the frontend folder:
-   ```bash
-   cd C:\Users\<your_directory>\pictodev\picto-ims-front-end
-   ```
-
-2. Install Angular CLI globally (if not already installed):
-   ```bash
-   npm install -g @angular/cli
-   ```
-
-3. Install project dependencies:
-   ```bash
-   npm install
-   ```
-
-4. Run the Angular development server:
-   ```bash
-   ng serve --host 0.0.0.0 --port 4200 --proxy-config proxy.conf.json
-   ```
-
-### 3. PostgreSQL Database Setup
-
-Open a **third CMD as Administrator**.
-
-- Verify PostgreSQL Installation:
-  ```bash
-  psql --version
-  ```
-  (This should display your PostgreSQL version, e.g., `psql (PostgreSQL) 17.5`)
-
-- **Add to PATH (if psql command doesn't work)**:
-  1. Search for "Edit the system environment variables" in Windows search.
-  2. Click **Environment Variables...**.
-  3. Under **System variables**, find and select **Path**. Click **Edit...**.
-  4. Click **New** and add the path to your PostgreSQL bin directory: `C:\Program Files\PostgreSQL\17\bin`
-  5. Click **OK** on all windows and **restart your system (or sign out and back in)** for changes to take effect.
-
-- **Log in to PSQL Terminal**:
-  1. Open a **new CMD as Administrator**.
-  2. Type: `psql -U postgres`
-  3. Enter the password: `admin123#!` (based on your setup password).
-  4. If `postgres=#` appears, you are successfully logged in.
-
-- **Restore pictodb.sql Database (IMPORTANT)**:
-  1. Ensure you are in the PostgreSQL bin directory (or specify full paths to createdb and psql commands):
-     ```bash
-     cd "C:\Program Files\PostgreSQL\17\bin"
-     ```
-
-  2. Create the database:
-     ```bash
-     createdb -U postgres pictodb
-     ```
-
-  3. Restore the database from the SQL file:
-     ```bash
-     psql -U postgres -d pictodb -f "C:\Users\<your_directory>\pictodev\pictodb.sql"
-     ```
-
-## Accessing the System
-
-Once all services (Backend, Frontend, and PostgreSQL) are running, open your web browser and navigate to:
-
-```
-http://<YOUR_IP_ADDRESS>:4200/login
+```mermaid
+flowchart TD
+    Login["Enter username and password"] --> Verify{"Credentials valid?"}
+    Verify -- No --> Error["Show sign-in error"]
+    Error --> Login
+    Verify -- Yes --> Session["Record sign-in and issue JWT"]
+    Session --> Dashboard["Open dashboard"]
+    Dashboard --> Role{"Account role"}
+    Role -- User --> Read["View dashboard, inventory<br/>and requisitions"]
+    Role -- Manager --> Staff["View dashboard<br/>Manage inventory and requisitions<br/>View archives"]
+    Role -- Admin --> Admin["Operational screens<br/>User Management and Role Audit"]
+    Read --> Request["Request an API operation"]
+    Staff --> Request
+    Admin --> Request
+    Request --> Valid{"Token and current<br/>account still valid?"}
+    Valid -- No --> Again["Sign in again"]
+    Valid -- Yes --> Allowed{"Role permits operation?"}
+    Allowed -- Yes --> Run["Execute operation"]
+    Allowed -- No --> Denied["Reject operation<br/>Record denied access"]
 ```
 
-Replace `<YOUR_IP_ADDRESS>` with the IPv4 Address you identified earlier (e.g., `http://192.168.1.7:4200/login`).
+### Inventory management and stock alerts
 
-## Project Overview
+Managers and administrators maintain stock records. The dashboard uses stored quantities and thresholds to highlight items needing attention.
 
-The Inventory Management System (IMS) is designed to digitize and centralize supply and asset tracking for government facility operations. It streamlines requisition processes, improves reporting, and ensures secure role-based access with audit trail logging.
+```mermaid
+flowchart TD
+    List["Open Inventory"] --> Browse["Search records<br/>Choose 10, 25 or 100 rows<br/>Navigate pages"]
+    Browse --> View["Review item details"]
+    Browse --> Edit["Manager or Admin<br/>Add item or select one to edit"]
+    Edit --> Fields["Enter item details, quantity,<br/>unit, location and stock threshold"]
+    Fields --> Save{"Input valid and<br/>operation authorized?"}
+    Save -- No --> Fix["Show error and correct details"]
+    Fix --> Fields
+    Save -- Yes --> Store["Save inventory and audit activity"]
+    Store --> List
+    Store --> Alerts{"Quantity at or<br/>below threshold?"}
+    Alerts -- Yes --> Low["Show in dashboard stock alerts"]
+    Alerts -- No --> Normal["Show in regular inventory lists"]
+    Browse --> CSV["Export filtered inventory as CSV"]
+    Browse --> Archive["Select records and confirm Archive"]
+```
 
-### Core Objectives
+### Tracking requisition
 
-- **Centralize Data**: Securely store all facility supply data in a PostgreSQL database.
-- **Modernize Processes**: Replace manual, document- and spreadsheet-based operations with a modern digital system.
-- **Comprehensive Tracking**: Track inventory, requisitions, usage, and procurement cycles.
-- **Real-time Insights**: Provide real-time updates, search filters, and comprehensive reporting.
-- **Access Control**: Implement role-based access (Admin & Users).
-- **Accountability**: Maintain a complete audit trail of all user transactions and activities.
+Managers and administrators record requester details and update workflow personnel and dates. The stored milestone dates determine the displayed status. These stages document the request process and do not represent separate approver accounts or automatic stock deductions.
 
-### Core Functions
+```mermaid
+flowchart TD
+    New["Create requisition<br/>Requester, department, purpose<br/>and reference details"] --> Pending["Pending"]
+    Pending --> Checked["Record checker and date<br/>Checked"]
+    Checked --> Approved["Record approver and date<br/>Approved"]
+    Approved --> Issued["Record issuer and date<br/>Issued"]
+    Issued --> Received["Record receiver and date<br/>Completed"]
+    Checked -. Save .-> Validate
+    Approved -. Save .-> Validate
+    Issued -. Save .-> Validate
+    Received -. Save .-> Validate
+    Pending -. Save .-> Validate
+    Validate{"Required details and<br/>workflow dates valid?"}
+    Validate -- No --> Correct["Correct the form"]
+    Correct --> Validate
+    Validate -- Yes --> Persist["Save requisition and audit activity"]
+    Persist --> Search["Browse requests<br/>Filter by references, requester,<br/>department or workflow status"]
+    Search --> Update["Select one request to edit"]
+    Update --> Validate
+    Search --> Archive["Select requests and confirm Archive"]
+```
 
-1. **Dashboard**: Real-time inventory overview, stock alerts, low-threshold warnings, and recent requisition status.
-2. **Supply Registry**: CRUD (Create, Read, Update, Delete) operations for supply items, categorized (e.g., Janitorial, Electrical, IT Equipment, Office Supplies).
-3. **Stock Movements**: Detailed logging of all inventory transactions.
-4. **Requisition System**: Staff request workflow with approval chains.
-5. **Vendor Management**: Supplier/vendor information, including serial number tracking.
-6. **Excel Integration**: Export functionality with validation and templates.
-7. **Analytics & Reporting**: Usage reports, requisition history, and stock summaries.
-8. **User Management**: Role-based access control (Admin/User), account security features (change password, authentication lock).
-9. **Audit Trail**: Comprehensive logging of all activities.
-10. **Forgot Password**: Password recovery mechanism.
+### Archiving data
 
-## Tech Stack 
+Archiving moves records out of the active lists while retaining their details. The Archive screen lets managers and administrators switch between inventory and requisition records. Permanent deletion is available to administrators.
 
-- **Programming Languages**: TypeScript, C#, SQL
-- **Frontend**: Angular v20
-- **Backend**: .NET 9
-- **Database**: PostgreSQL 17.5
-- **Authentication**: JWT + bcrypt hashing
-- **API Testing**: Swagger
+```mermaid
+flowchart TD
+    Active["Active inventory or requisition"] --> Select["Manager or Admin<br/>Select one or several records"]
+    Select --> Confirm{"Confirm archiving?"}
+    Confirm -- No --> Active
+    Confirm -- Yes --> Store["Save archived details<br/>Remove from active list<br/>Record audit activity"]
+    Store --> Archive["Open Archive<br/>Choose Inventory or Requisitions"]
+    Archive --> Browse["Search, paginate or export CSV"]
+    Browse --> Delete["Admin selects archived records"]
+    Delete --> Final{"Confirm permanent deletion?"}
+    Final -- No --> Browse
+    Final -- Yes --> Removed["Permanently delete records<br/>Record audit activity"]
+```
+
+The API also provides a requisition restoration endpoint for authorized staff. The current Archive screen does not expose a restore button.
+
+### Account administration and Role Audit
+
+Administrators manage accounts and review recorded actions. Account changes that affect session validity require the affected user to sign in again, and the application protects the last administrator from removal or demotion.
+
+```mermaid
+flowchart TD
+    Admin["Admin opens User Management"] --> Action{"Choose action"}
+    Action -- Create --> Create["Enter account details,<br/>password and role"]
+    Action -- Edit --> Edit["Update profile, role<br/>or password"]
+    Action -- Delete --> Delete["Select accounts<br/>Confirm deletion"]
+    Create --> Validate["Validate account changes"]
+    Edit --> Validate
+    Delete --> Validate
+    Validate --> Safe{"Valid change and<br/>an Admin will remain?"}
+    Safe -- No --> Error["Show error"]
+    Safe -- Yes --> Save["Save account changes<br/>Record audit activity"]
+    Save --> Sessions["Invalidate affected sessions<br/>when account identity, role<br/>or password changes"]
+    Login["Successful sign-ins"] --> Audit[("Audit activity")]
+    Ops["Recorded inventory and<br/>requisition operations"] --> Audit
+    Denied["Denied protected operations"] --> Audit
+    Save --> Audit
+    Audit --> Review["Admin opens Role Audit"]
+    Review --> Filter["Search account, role or activity<br/>Paginate and refresh"]
+    Filter --> Details["Review time, actor, role,<br/>action, target and role changes"]
+```
+
+### User Workflow
+
+
+```mermaid
+flowchart LR
+    Inventory[("Inventory")] --> Dashboard["Dashboard"]
+    Requests[("Requisitions")] --> Dashboard
+    Archives[("Inventory archives")] --> Dashboard
+    Dashboard --> Categories["Inventory by category"]
+    Dashboard --> Totals["Archived stock by period"]
+    Dashboard --> Tables["Recent items<br/>Stock alerts<br/>Recent requisitions"]
+    Tables --> Filter["Search and period filters"]
+    Filter --> Page["Choose rows per page<br/>and navigate"]
+    Filter --> Export["Export matching records"]
+    Export --> CSV["CSV file"]
+    CSV --> Sheet["Open in a spreadsheet"]
+```
+
+## 4. Setup (Windows)
+
+1. Clone the repository
+2. Double-click **setup.bat** (for automatic dependency installation)
+
+- Setup requirements: [Node.js 24](https://nodejs.org/), the [.NET 9 SDK](https://dotnet.microsoft.com/download/dotnet/9.0) and **MUST REQUIRE** [PostgreSQL 17 or newer](https://www.postgresql.org/download/windows/).
+- If PostgreSQL setup opens, include the server and command-line tools. Use port `5432` and remember the password you choose for the local `postgres` account. For another port, set `$env:PGPORT` in PowerShell before running setup.
+- The installer restores the frontend packages including the local Angular CLI, then restores and builds the API. No global Angular installation is required.
+- Enter the **PostgreSQL password** when asked. On a new database, choose and confirm a separate **PICTO admin password** of at least 12 characters. Sign in with username `admin` and that password.
+
+### Start the application
+
+Use two terminals at the repository root. Keep both open.
+
+**Terminal 1 — API**
+
+```cmd
+# -- build the application
+dotnet build
+
+# -- run dotnet server --
+dotnet run
+```
+
+**Terminal 2 — Angular**
+
+```bash
+ng serve
+```
+
+Open [PICTOtrackr](http://localhost:4200). Angular proxies `/api` to port `5265`. [Swagger](http://localhost:5265/swagger) is available in Development. Stop each process with Ctrl+C. If the signing key is generated at startup, sign in again after restarting the API.
+
+### What each role can do
+
+| Area | User | Manager | Admin |
+| --- | --- | --- | --- |
+| Dashboard, inventory and requisitions | View | View and manage records | View and manage records |
+| Archive | No access | View | View and manage |
+| User management and Role Audit | No access | No access | Manage accounts and review activity |
+
+Use the sidebar to change screens. Search and filters narrow the records in each table. The Rows control switches between 10, 25 and 100 records per page. The selection checkbox applies to the visible page.
+
+### add a test inventory records
+
+Only run this against a development database where you want to add fictional inventory. From the repository root in PowerShell or Git Bash, with PostgreSQL tools on PATH, run
+
+```sh
+psql -X -h localhost -U postgres -d pictodb -v ON_ERROR_STOP=1 -f ./populate-inventory.sql
+```
+
+## 5. Troubleshooting
+
+- **Installation interrupted** — Finish any pending installer, open a new terminal and rerun `setup.bat`. Stop running API and Angular processes before restoring packages.
+- **Database connection failed** — Check the local PostgreSQL service, port and password. Run `setup.bat --database-only` to retry database setup without reinstalling npm packages or rebuilding the API.
+- **Requests fail** — Confirm the API is listening on port 5265 and check `picto-ims-frontend/src/proxy.conf.json`. Start Angular with the npm command above.
+- **Checking a change** — Run `dotnet build PictoIMS.API` and `npm --prefix picto-ims-frontend run build`.

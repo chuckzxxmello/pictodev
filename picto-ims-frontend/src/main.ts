@@ -1,14 +1,6 @@
 import 'zone.js';
 import { bootstrapApplication } from '@angular/platform-browser';
-import { provideHttpClient, withInterceptorsFromDi  } from '@angular/common/http';
-import { apiInterceptor } from './app/interceptors/api.interceptor';
-import { provideRouter } from '@angular/router';
-import { routes } from './app/app.routes';
 import { App } from './app/app';
+import { appConfig } from './app/app.config';
 
-bootstrapApplication(App, {
-  providers: [
-    provideHttpClient(withInterceptorsFromDi()),
-    provideRouter(routes)
-  ]
-}).catch(console.error);
+bootstrapApplication(App, appConfig).catch(console.error);

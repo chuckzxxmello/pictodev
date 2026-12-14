@@ -51,7 +51,6 @@ export class AuthService {
       if (token && user && this.isValidUser(user)) {
         this.currentUserSubject.next(user);
         this.isAuthenticatedSubject.next(true);
-        console.log('User authenticated on initialization:', user);
       } else {
         // Clear invalid data
         this.clearStoredAuth();
@@ -110,13 +109,11 @@ export class AuthService {
     return this.http.post<LoginResponse>(`${this.API_BASE_URL}/auth/login`, credentials)
       .pipe(
         tap(response => {
-          console.log('Login response:', response);
           if (response.token && response.user) {
             this.setToken(response.token);
             this.setUser(response.user);
             this.currentUserSubject.next(response.user);
             this.isAuthenticatedSubject.next(true);
-            console.log('User logged in successfully:', response.user);
           }
         }),
         catchError(error => {
@@ -197,7 +194,14 @@ export class AuthService {
   }
 
   getCurrentUserDetails(): Observable<User> {
-    return this.http.get<User>(`${this.API_BASE_URL}/auth/me`);
+    const token = this.getToken();
+    return this.http.get<User>(`${this.API_BASE_URL}/auth/me`).pipe(tap(account => {
+      if (token && this.getToken() === token) {
+        this.setUser(account);
+        this.currentUserSubject.next(account);
+        this.isAuthenticatedSubject.next(true);
+      }
+    }));
   }
 
   refreshAuthState(): void {

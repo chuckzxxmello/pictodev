@@ -1,13 +1,16 @@
 import { Routes } from '@angular/router';
+import { AuthGuard } from './guards/auth.guard';
 
 export const routes: Routes = [
   {
-    path: 'home',
-    loadComponent: () =>
-      import('./app').then(m => m.App)
+    path: '',
+    redirectTo: 'login',
+	pathMatch: 'full'
   },
   {
     path: 'userprofile',
+    canActivate: [AuthGuard],
+    data: { roles: ['Admin'] },
     loadComponent: () =>
       import('./components/users/users').then(m => m.Users)
   },
@@ -18,21 +21,32 @@ export const routes: Routes = [
   },
   {
     path: 'inventory',
+    canActivate: [AuthGuard],
     loadComponent: () =>
       import('./components/inventory/inventory').then(m => m.Inventory)
   },
   {
     path: 'dashboard',
+    canActivate: [AuthGuard],
     loadComponent: () =>
       import('./components/dashboard/dashboard').then(m => m.Dashboard)
   },
   {
     path: 'requisitions',
+    canActivate: [AuthGuard],
     loadComponent: () =>
       import('./components/requisitions/requisitions').then(m => m.Requisitions)
   },
   {
+    path: 'audit',
+    canActivate: [AuthGuard],
+    data: { roles: ['Admin'] },
+    loadComponent: () => import('./components/audit/audit').then(m => m.Audit)
+  },
+  {
     path: 'archive',
+    canActivate: [AuthGuard],
+    data: { roles: ['Admin', 'Manager'] },
     loadComponent: () =>
       import('./components/archive/archive').then(m => m.Archive)
   }

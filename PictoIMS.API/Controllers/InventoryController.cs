@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using PictoIMS.API.Models;
 using PictoIMS.API.Services;
@@ -56,6 +57,7 @@ namespace PictoIMS.API.Controllers
         }
 
         [HttpPost]
+        [Authorize(Roles = AccessRoles.Staff)]
         public async Task<IActionResult> Create([FromBody] PictoInventory inventory)
         {
             try
@@ -71,6 +73,7 @@ namespace PictoIMS.API.Controllers
         }
 
         [HttpPut("{id}")]
+        [Authorize(Roles = AccessRoles.Staff)]
         public async Task<IActionResult> Update(int id, [FromBody] PictoInventory inventory)
         {
             try
@@ -88,6 +91,7 @@ namespace PictoIMS.API.Controllers
         }
 
         [HttpDelete("{id}/soft")]
+        [Authorize(Roles = AccessRoles.Staff)]
         public async Task<IActionResult> SoftDelete(int id, [FromQuery] string? reason = null)
         {
             try
@@ -107,6 +111,7 @@ namespace PictoIMS.API.Controllers
         }
 
         [HttpPost("bulk-soft-delete")]
+        [Authorize(Roles = AccessRoles.Staff)]
         public async Task<IActionResult> BulkSoftDelete([FromBody] int[] ids)
         {
             if (ids == null || ids.Length == 0)
@@ -137,6 +142,7 @@ namespace PictoIMS.API.Controllers
         }
 
         [HttpDelete("archive/{id}")]
+        [Authorize(Roles = AccessRoles.Admin)]
         public async Task<IActionResult> HardDelete(int id)
         {
             try
@@ -154,6 +160,7 @@ namespace PictoIMS.API.Controllers
         }
 
         [HttpGet("archive")]
+        [Authorize(Roles = AccessRoles.Staff)]
         public async Task<IActionResult> GetAllArchived()
         {
             try
@@ -169,6 +176,7 @@ namespace PictoIMS.API.Controllers
         }
 
         [HttpGet("archive/{id}")]
+        [Authorize(Roles = AccessRoles.Staff)]
         public async Task<IActionResult> GetArchivedById(int id)
         {
             try

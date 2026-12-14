@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using PictoIMS.API.Models;
 using PictoIMS.API.Services;
@@ -110,10 +111,11 @@ namespace PictoIMS.API.Controllers
 
         // POST: api/requisition
         [HttpPost]
+        [Authorize(Roles = AccessRoles.Staff)]
         [ProducesResponseType(typeof(RequisitionForm), StatusCodes.Status201Created)]
         [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
         [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status500InternalServerError)]
-        public async Task<IActionResult> Create([FromBody] RequisitionForm form, [FromQuery] string? createdBy = null)
+        public async Task<IActionResult> Create([FromBody] RequisitionForm form)
         {
             try
             {
@@ -135,7 +137,7 @@ namespace PictoIMS.API.Controllers
                     });
                 }
 
-                var created = await _service.CreateAsync(form, createdBy);
+                var created = await _service.CreateAsync(form, User.Identity!.Name);
                 return CreatedAtAction(nameof(GetById), new { id = created.RfId }, created);
             }
             catch (ArgumentNullException ex)
@@ -177,11 +179,12 @@ namespace PictoIMS.API.Controllers
 
         // PUT: api/requisition/{id}
         [HttpPut("{id}")]
+        [Authorize(Roles = AccessRoles.Staff)]
         [ProducesResponseType(typeof(RequisitionForm), StatusCodes.Status200OK)]
         [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
         [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status404NotFound)]
         [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status500InternalServerError)]
-        public async Task<IActionResult> Update(string id, [FromBody] RequisitionForm form, [FromQuery] string? updatedBy = null)
+        public async Task<IActionResult> Update(string id, [FromBody] RequisitionForm form)
         {
             try
             {
@@ -204,7 +207,7 @@ namespace PictoIMS.API.Controllers
                 }
 
                 form.RfId = id; // Ensure ID matches route parameter
-                var updated = await _service.UpdateAsync(id, form, updatedBy);
+                var updated = await _service.UpdateAsync(id, form, User.Identity!.Name);
 
                 if (!updated)
                 {
@@ -300,6 +303,7 @@ namespace PictoIMS.API.Controllers
 
         // DELETE: api/requisition/{id} (Soft delete - moves to archive)
         [HttpDelete("{id}")]
+        [Authorize(Roles = AccessRoles.Staff)]
         [ProducesResponseType(typeof(ApiSuccessResponse), StatusCodes.Status200OK)]
         [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
         [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status404NotFound)]
@@ -309,7 +313,7 @@ namespace PictoIMS.API.Controllers
             try
             {
                 string reason = request?.Reason ?? "Archived via API";
-                string archivedBy = request?.ArchivedBy ?? "system";
+                string archivedBy = User.Identity!.Name!;
                 string? metadata = request?.AdditionalMetadata;
 
                 var deleted = await _service.SoftDeleteAsync(id, reason, archivedBy, metadata);
@@ -360,6 +364,7 @@ namespace PictoIMS.API.Controllers
 
         // DELETE: api/requisition/bulk (Bulk soft delete)
         [HttpDelete("bulk")]
+        [Authorize(Roles = AccessRoles.Staff)]
         [ProducesResponseType(typeof(BulkOperationResponse), StatusCodes.Status200OK)]
         [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
         [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status500InternalServerError)]
@@ -377,7 +382,7 @@ namespace PictoIMS.API.Controllers
                 }
 
                 string reason = request.Reason ?? "Bulk archive operation";
-                string archivedBy = request.ArchivedBy ?? "system";
+                string archivedBy = User.Identity!.Name!;
 
                 var archivedCount = await _service.SoftDeleteBulkAsync(request.Ids, reason, archivedBy);
 
@@ -420,15 +425,16 @@ namespace PictoIMS.API.Controllers
 
         // POST: api/requisition/restore/{id}
         [HttpPost("restore/{id}")]
+        [Authorize(Roles = AccessRoles.Staff)]
         [ProducesResponseType(typeof(ApiSuccessResponse), StatusCodes.Status200OK)]
         [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
         [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status404NotFound)]
         [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status500InternalServerError)]
-        public async Task<IActionResult> Restore(string id, [FromQuery] string? restoredBy = null)
+        public async Task<IActionResult> Restore(string id)
         {
             try
             {
-                var restored = await _service.RestoreAsync(id, restoredBy ?? "system");
+                var restored = await _service.RestoreAsync(id, User.Identity!.Name!);
 
                 if (!restored)
                 {
@@ -480,6 +486,7 @@ namespace PictoIMS.API.Controllers
 
         // GET: api/requisition/archive
         [HttpGet("archive")]
+        [Authorize(Roles = AccessRoles.Staff)]
         [ProducesResponseType(typeof(List<RequisitionArchive>), StatusCodes.Status200OK)]
         [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status500InternalServerError)]
         public async Task<IActionResult> GetAllArchived([FromQuery] bool includeExpired = false)
@@ -512,6 +519,7 @@ namespace PictoIMS.API.Controllers
 
         // GET: api/requisition/archive/{id}
         [HttpGet("archive/{id}")]
+        [Authorize(Roles = AccessRoles.Staff)]
         [ProducesResponseType(typeof(RequisitionArchive), StatusCodes.Status200OK)]
         [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
         [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status404NotFound)]
@@ -564,6 +572,7 @@ namespace PictoIMS.API.Controllers
 
         // GET: api/requisition/archive/search
         [HttpGet("archive/search")]
+        [Authorize(Roles = AccessRoles.Staff)]
         [ProducesResponseType(typeof(List<RequisitionArchive>), StatusCodes.Status200OK)]
         [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status500InternalServerError)]
         public async Task<IActionResult> SearchArchived(
@@ -604,6 +613,7 @@ namespace PictoIMS.API.Controllers
 
         // DELETE: api/requisition/archive/{id} (Hard delete - permanent)
         [HttpDelete("archive/{id}")]
+        [Authorize(Roles = AccessRoles.Admin)]
         [ProducesResponseType(typeof(ApiSuccessResponse), StatusCodes.Status200OK)]
         [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
         [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status404NotFound)]
@@ -664,6 +674,7 @@ namespace PictoIMS.API.Controllers
 
         // POST: api/requisition/maintenance/cleanup
         [HttpPost("maintenance/cleanup")]
+        [Authorize(Roles = AccessRoles.Admin)]
         [ProducesResponseType(typeof(MaintenanceResponse), StatusCodes.Status200OK)]
         [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status500InternalServerError)]
         public async Task<IActionResult> CleanupExpiredArchives([FromQuery] bool dryRun = true)

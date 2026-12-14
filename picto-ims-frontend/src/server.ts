@@ -5,24 +5,58 @@ import {
   writeResponseToNodeResponse,
 } from '@angular/ssr/node';
 import express from 'express';
+import { request as requestHttp, type IncomingHttpHeaders } from 'node:http';
+import { request as requestHttps } from 'node:https';
 import { join } from 'node:path';
+import { pipeline } from 'node:stream';
 
 const browserDistFolder = join(import.meta.dirname, '../browser');
 
 const app = express();
 const angularApp = new AngularNodeAppEngine();
 
-/**
- * Example Express Rest API endpoints can be defined here.
- * Uncomment and define endpoints as necessary.
- *
- * Example:
- * ```ts
- * app.get('/api/{*splat}', (req, res) => {
- *   // Handle API request
- * });
- * ```
- */
+// Match the development proxy when running the standalone Angular server.
+const apiOrigin = new URL(process.env['PICTO_API_ORIGIN'] ?? 'http://127.0.0.1:5265');
+const sendApiRequest = apiOrigin.protocol === 'https:' ? requestHttps : requestHttp;
+
+const hopHeaders = ['connection', 'keep-alive', 'proxy-authenticate', 'proxy-authorization',
+  'te', 'trailer', 'transfer-encoding', 'upgrade'];
+
+function forwardHeaders(headers: IncomingHttpHeaders): IncomingHttpHeaders {
+  const forwarded = { ...headers };
+  const connectionHeaders = headers.connection?.toLowerCase().split(',').map(name => name.trim()) ?? [];
+  for (const name of [...hopHeaders, ...connectionHeaders]) {
+    delete forwarded[name];
+  }
+  return forwarded;
+}
+
+app.use('/api', (req, res) => {
+  const headers = forwardHeaders(req.headers);
+  delete headers.host;
+
+  const upstream = sendApiRequest(apiOrigin, {
+    method: req.method,
+    path: req.originalUrl,
+    headers,
+  }, response => {
+    res.writeHead(response.statusCode ?? 502, forwardHeaders(response.headers));
+    pipeline(response, res, error => {
+      if (error) upstream.destroy();
+    });
+  });
+
+  upstream.setTimeout(10_000, () => upstream.destroy(new Error('API request timed out')));
+  upstream.on('error', () => {
+    if (!res.headersSent && !res.destroyed) {
+      res.status(502).json({ message: 'Cannot reach the PICTO API' });
+    } else {
+      res.destroy();
+    }
+  });
+  res.once('close', () => upstream.destroy());
+  req.pipe(upstream);
+});
 
 /**
  * Serve static files from /browser

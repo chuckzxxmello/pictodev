@@ -1,30 +1,28 @@
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
 using Microsoft.IdentityModel.Tokens;
 using PictoIMS.API.Data;
 using PictoIMS.API.DTOs;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
-using System.Text;
-using BCrypt.Net;
+using PictoIMS.API.Models;
 
 namespace PictoIMS.API.Services
 {
     public class AuthService : IAuthService
     {
         private readonly ApplicationDbContext _context;
-        private readonly IConfiguration _configuration;
+        private readonly AccountSessions _sessions;
 
-        public AuthService(ApplicationDbContext context, IConfiguration configuration)
+        public AuthService(ApplicationDbContext context, AccountSessions sessions)
         {
             _context = context;
-            _configuration = configuration;
+            _sessions = sessions;
         }
 
         public async Task<AuthResultDto> AuthenticateAsync(string username, string password)
         {
             var user = await _context.Users.FirstOrDefaultAsync(u => u.Username == username);
-            if (user == null)
+            if (user == null || !AccessRoles.IsKnown(user.Role))
             {
                 return new AuthResultDto { Success = false, Message = "Invalid username or password." };
             }
@@ -56,15 +54,15 @@ namespace PictoIMS.API.Services
             {
                 new Claim(ClaimTypes.NameIdentifier, user.UserId.ToString()),
                 new Claim(ClaimTypes.Name, user.Username),
-                new Claim(ClaimTypes.Role, user.Role ?? "User")
+                new Claim(ClaimTypes.Role, user.Role),
+                new Claim(AccountSessions.VersionClaim, user.SessionVersion.ToString())
             };
 
-            var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_configuration["Jwt:Key"]!));
-            var creds = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
+            var creds = new SigningCredentials(_sessions.Key, SecurityAlgorithms.HmacSha256);
 
             var token = new JwtSecurityToken(
-                issuer: _configuration["Jwt:Issuer"],
-                audience: _configuration["Jwt:Audience"],
+                issuer: _sessions.Issuer,
+                audience: _sessions.Audience,
                 claims: claims,
                 expires: DateTime.UtcNow.AddHours(2),
                 signingCredentials: creds

@@ -1,47 +1,27 @@
-import { Injectable, Inject, PLATFORM_ID } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
-import { CanActivate, Router, ActivatedRouteSnapshot, RouterStateSnapshot, UrlTree } from '@angular/router';
+import { HttpErrorResponse } from '@angular/common/http';
+import { Injectable, PLATFORM_ID, inject } from '@angular/core';
+import { ActivatedRouteSnapshot, CanActivate, Router, RouterStateSnapshot, UrlTree } from '@angular/router';
+import { Observable, catchError, map, of } from 'rxjs';
 import { AuthService } from '../services/auth.service';
-import { Observable, of } from 'rxjs';
-import { map, catchError } from 'rxjs/operators';
 
-@Injectable({
-  providedIn: 'root',
-})
+@Injectable({ providedIn: 'root' })
 export class AuthGuard implements CanActivate {
-  constructor(
-    private auth: AuthService,
-    private router: Router,
-    @Inject(PLATFORM_ID) private platformId: Object
-  ) {}
+  private readonly auth = inject(AuthService);
+  private readonly router = inject(Router);
+  private readonly platformId = inject(PLATFORM_ID);
 
-  canActivate(
-    route: ActivatedRouteSnapshot,
-    state: RouterStateSnapshot
-  ): Observable<boolean | UrlTree> | Promise<boolean | UrlTree> | boolean | UrlTree {
-    
-    // Server-side rendering: deny access
-    if (!isPlatformBrowser(this.platformId)) {
-      return false;
-    }
+  canActivate(route: ActivatedRouteSnapshot, state: RouterStateSnapshot): Observable<boolean | UrlTree> | boolean | UrlTree {
+    if (!isPlatformBrowser(this.platformId)) return false;
 
-    // Check authentication state
-    return this.auth.isAuthenticated$.pipe(
-      map(isAuthenticated => {
-        if (isAuthenticated) {
-          return true;
-        } else {
-          // Store the attempted URL for redirecting after login
-          const returnUrl = state.url;
-          return this.router.createUrlTree(['/login'], { 
-            queryParams: { returnUrl } 
-          });
-        }
-      }),
-      catchError(() => {
-        // On error, redirect to login
-        return of(this.router.createUrlTree(['/login']));
-      })
+    const login = this.router.createUrlTree(['/login'], { queryParams: { returnUrl: state.url } });
+    if (!this.auth.getToken()) return login;
+
+    const allowedRoles = route.data['roles'] as readonly string[] | undefined;
+    return this.auth.getCurrentUserDetails().pipe(
+      map(account => !allowedRoles || allowedRoles.includes(account.role)
+        ? true : this.router.createUrlTree(['/dashboard'])),
+      catchError(error => of(error instanceof HttpErrorResponse && error.status === 401 ? login : false))
     );
   }
 }

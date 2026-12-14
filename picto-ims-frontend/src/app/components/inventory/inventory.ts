@@ -1,3 +1,4 @@
+import { TablePager, TablePaging, matchesTableSearch } from '../tables/table-pager';
 import { Component, inject, signal, OnInit, OnDestroy, computed } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterModule, Router, RouterOutlet } from '@angular/router';
@@ -7,8 +8,7 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 import { User } from '../../models';
 import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 import { MatTableModule } from '@angular/material/table';
-import { MatButtonModule } from '@angular/material/button';
-import { MatIconModule } from '@angular/material/icon'; 
+import { MatButtonModule } from '@angular/material/button'; 
 import { MatInputModule } from '@angular/material/input';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatSelectModule } from '@angular/material/select';
@@ -27,12 +27,12 @@ import { InventoryDeleteDialogComponent } from './inventory.delete';
   selector: 'app-inventory',
   standalone: true,
   imports: [
+    TablePager,
     CommonModule,
     RouterModule,
     MatFormFieldModule,
     MatInputModule,
     MatButtonModule,
-    MatIconModule,
     MatTableModule,
     MatCheckboxModule,
     MatSlideToggleModule,
@@ -43,15 +43,16 @@ import { InventoryDeleteDialogComponent } from './inventory.delete';
   ],
   template: `
   <div class="layout">
-    <app-sidebar [class.collapsed]="isCollapsed" (toggle)="isCollapsed = !isCollapsed"></app-sidebar>
+    <app-sidebar />
 
     <div class="content">
       <header class="top-header">
         <div class="header-left">
-          <h2>Inventory</h2>
+          <h1>Inventory</h1>
+          <p>Stock records and availability</p>
         </div>
         <div class="header-right">
-          <img src="assets/images/header-right.png" alt="pgc logo" class="header-img">
+          <img src="assets/images/header-right.png" alt="Provincial Government of Cavite" class="header-img">
         </div>
       </header>
 
@@ -60,36 +61,35 @@ import { InventoryDeleteDialogComponent } from './inventory.delete';
           <!-- Table Controls -->
           <div class="table-controls">
             <div class="controls-left">
+              @if (getSelectedCount()) { <span class="pictoselected">{{ getSelectedCount() }} selected</span> }
               <button mat-stroked-button class="export-btn" (click)="exportCSV()">Export CSV</button>
-              <ng-container *ngIf="userRole !== 'User'">
-                <button mat-stroked-button class="add-btn" (click)="openAddDialog()">Add</button>
+              <ng-container *ngIf="isAdmin() || isManager()">
+                <button mat-stroked-button class="add-btn" (click)="openAddDialog()">+ Add item</button>
                 <button mat-stroked-button class="edit-btn"
-                        [disabled]="!getSelectedItem()"
+                        [disabled]="getSelectedCount() !== 1"
                         (click)="openEditDialog(getSelectedItem()!)">Edit</button>
                 <button mat-stroked-button class="delete-btn"
                         [disabled]="getSelectedCount() === 0"
                         (click)="openDeleteDialog(getSelectedItems())"
                         color="warn">
-                  {{ getSelectedCount() === dataSource().length ? 'Delete All' : 'Delete' }}
+                  Archive
                 </button>
               </ng-container>
             </div>
 
             <div class="controls-right">
-              <mat-form-field appearance="outline" class="search-field">
-                <mat-label>Search...</mat-label>
-                <input matInput (input)="onSearch($event)" placeholder="Item name or Serial No.">
-              </mat-form-field>
+              <app-table-pager [paging]="paging" [total]="dataSource().length" />
+              <label class="pictofilter"><span class="pictosr">Search inventory</span><input type="search" (input)="onSearch($event)" placeholder="Search inventory" title="Item, serial, category or location"></label>
             </div>
           </div>
 
           <!-- Table -->
           <div class="table-container">
-            <table mat-table [dataSource]="dataSource()" class="data-table">
+            <table mat-table [dataSource]="paging.slice(dataSource())" class="data-table">
 
               <ng-container matColumnDef="select">
                 <th mat-header-cell *matHeaderCellDef>
-                  <mat-checkbox [checked]="isAllSelected()"
+                  <mat-checkbox aria-label="Select all rows on this page" [checked]="isAllSelected()"
                                 [indeterminate]="isIndeterminate()"
                                 (change)="toggleAllSelection()">
                   </mat-checkbox>
@@ -123,10 +123,10 @@ import { InventoryDeleteDialogComponent } from './inventory.delete';
                 <th mat-header-cell *matHeaderCellDef>Qty</th>
                 <td mat-cell *matCellDef="let element" [class.low-stock]="element.quantity <= element.stockThreshold">
                   {{element.quantity}}
-                  <mat-icon *ngIf="element.quantity <= element.stockThreshold" class="warning-icon"
+                  <span *ngIf="element.quantity <= element.stockThreshold" class="warning-icon"
                             matTooltip="Quantity is at or below stock threshold ({{element.stockThreshold}})">
                     !
-                  </mat-icon>
+                  </span>
                 </td>
               </ng-container>
 
@@ -160,141 +160,17 @@ import { InventoryDeleteDialogComponent } from './inventory.delete';
               <tr mat-row *matRowDef="let row; columns: displayedColumns;" [class.selected-row]="row.selected"></tr>
 
             </table>
+            @if (!dataSource().length) { <div class="no-data">No matching records.</div> }
           </div>
         </div>
       </div>
     </div>
   </div>
-`,
-  styles: [`
-    .sidebar {
-      position: sticky;
-    }
-
-    .layout {
-      display: flex;
-    }
-
-    .content { flex:1; padding:10px; width:100%; }
-
-    .top-header { 
-      height: 60px; 
-      background: white; 
-      display: flex; 
-      justify-content: space-between; 
-      align-items: center; 
-      padding: 0 24px; 
-      box-shadow: 0 2px 4px rgba(0,0,0,0.05);
-      border-bottom: 1px solid #e5e7eb;
-    } 
-    .content-area { padding:24px; flex:1; }
-    .table-section { background:white; border-radius:12px; overflow:hidden; border:1px solid #e5e7eb; }
-    .table-controls { display:flex; justify-content:space-between; padding:20px 24px; border-bottom:1px solid #f3f4f6; align-items: center; }
-    .controls-left { display:flex; gap:8px; }
-    .controls-left button {
-      border-radius: 10px;
-      height: 47px;
-    }
-
-    .export-btn:hover {
-      background-color: #28a745 !important;
-      color: white !important;
-    }
-
-    .add-btn:hover {
-      background-color: #253c90 !important;
-      color: white !important;
-    }
-
-    .edit-btn:hover {
-      background-color: #ffc005ff !important;
-      color: black !important;
-    }
-
-    .delete-btn:hover {
-      background-color: #dc3545 !important;
-      color: white !important;
-    }
-    .table-container { overflow-x:auto;}
-    .data-table { width:100%; border-spacing:0; font-size:0.875rem;}
-    .data-table th { background:#f9fafb; padding:16px 12px; font-weight:600; border-bottom:2px solid #e5e7eb; text-align:left;}
-    .data-table td { padding:12px; border-bottom:1px solid #f3f4f6; }
-    .selected-row { background-color:#eff6ff !important; }
-    .data-table tr:hover { background-color:#f9fafb; }
-    .header-img {
-      width: auto;
-      height: 60px;
-      padding-bottom: 10px;
-    }
-
-    .search-container {
-      display: flex;
-      align-items: center;
-      border: 1px solid #000000;
-      border-radius: 10px;
-      padding-top: 0;
-      padding: 5px;
-    }
-
-    .search-input {
-      border: none;
-      outline: none;
-      flex-grow: 1;
-      padding: 8px 15px;
-      font-size: 16px;
-      font-family: Montserrat;
-    }
-
-    .search-input:focus {
-      outline: none;
-    }
-    
-    .search-field {
-      width: 100%;
-    }
-
-    .search-icon-container {
-      padding: 0 10px;
-    }
-
-    .search-icon {
-      width: 20px;
-      height: 20px;
-      fill: #000000ff;
-    }
-
-    .warning-icon {
-      color: #f59e0b;
-      font-size: 16px;
-      margin-left: 8px;
-    }
-
-    .low-stock {
-      color: #dc2626;
-      font-weight: 600;
-    }
-
-    .status-badge {
-      padding: 4px 8px;
-      border-radius: 4px;
-      font-size: 0.75rem;
-      font-weight: 500;
-      text-transform: uppercase;
-    }
-
-    .status-badge.available {
-      background-color: #dcfce7;
-      color: #166534;
-    }
-
-    .status-badge.unavailable {
-      background-color: #fee2e2;
-      color: #991b1b;
-    }
-  `]
+`
 })
 
 export class Inventory implements OnInit, OnDestroy {
+  readonly paging = new TablePaging();
   private authService = inject(AuthService);
   private inventoryService = inject(InventoryService);
   private dialog = inject(MatDialog);
@@ -303,7 +179,6 @@ export class Inventory implements OnInit, OnDestroy {
 
   userRole: 'User' | 'Manager' | 'Admin' | '' = '';
   currentUser: User | null = null;
-  isCollapsed = false;
   dataSource = signal<PictoInventory[]>([]);
   originalDataSource: PictoInventory[] = [];
   displayedColumns = [
@@ -320,9 +195,7 @@ export class Inventory implements OnInit, OnDestroy {
   ];
   private subscriptions = new Subscription();
 
-  toggleSidebar() {
-    this.isCollapsed = !this.isCollapsed;
-  }
+
 
   async ngOnInit() {
     try {
@@ -359,6 +232,7 @@ export class Inventory implements OnInit, OnDestroy {
 
   /** --- Search --- */
   onSearch(event: Event) {
+    this.paging.reset();
     const target = event.target as HTMLInputElement;
     const val = target.value.toLowerCase();
     if (!val) { 
@@ -366,8 +240,7 @@ export class Inventory implements OnInit, OnDestroy {
       return; 
     }
     this.dataSource.set(this.originalDataSource.filter(i => 
-      i.itemName.toLowerCase().includes(val) || 
-      (i.serialNumber && i.serialNumber.toLowerCase().includes(val))
+      matchesTableSearch(val, i.itemName, i.serialNumber, i.category, i.location, i.status)
     ));
   }
 
@@ -488,7 +361,7 @@ export class Inventory implements OnInit, OnDestroy {
     dialogRef.afterClosed().subscribe(result => {
       if (result) {
         if (isBulk) {
-          this.deleteSelected();
+          this.deleteSelected(items);
         } else {
           this.deleteItem(items[0].itemId);
         }
@@ -521,24 +394,11 @@ export class Inventory implements OnInit, OnDestroy {
     });
   }
 
-  private deleteSelected() {
-    const selected = this.dataSource().filter(i => i.selected);
-    if (!selected.length) {
-      this.snack.open('No items selected for deletion', 'OK', { duration: 3000 });
-      return;
-    }
-
-    const ids = selected.map(i => i.itemId);
-    
-    // Get current user info for tracking
-    const currentUsername = this.currentUser?.username || 'Unknown User';
-    const reason = `Bulk deletion by ${currentUsername}`;
-    
-    console.log('Bulk deleting items with user:', currentUsername);
-
-    this.inventoryService.softDeleteInventoryBulk(ids, reason, currentUsername).subscribe({
+  private deleteSelected(items: PictoInventory[]) {
+    const ids = items.map(item => item.itemId);
+    this.inventoryService.softDeleteInventoryBulk(ids).subscribe({
       next: () => {
-        this.dataSource.set(this.dataSource().filter(i => !i.selected));
+        this.dataSource.set(this.dataSource().filter(i => !ids.includes(i.itemId)));
         this.originalDataSource = this.originalDataSource.filter(i => !ids.includes(i.itemId));
         this.snack.open(`${ids.length} item(s) archived successfully`, 'OK', { duration: 2000 });
       },
@@ -550,20 +410,10 @@ export class Inventory implements OnInit, OnDestroy {
   }
 
   /** --- Selection Methods --- */
-  isAllSelected(): boolean { 
-    return this.dataSource().length > 0 && this.dataSource().every(r => r.selected); 
-  }
-  
-  isIndeterminate(): boolean { 
-    const selectedCount = this.dataSource().filter(r => r.selected).length; 
-    return selectedCount > 0 && selectedCount < this.dataSource().length; 
-  }
-  
-  toggleAllSelection(): void { 
-    const allSelected = this.isAllSelected(); 
-    this.dataSource().forEach(r => r.selected = !allSelected); 
-  }
-  
+  isAllSelected(): boolean { return this.paging.allSelected(this.dataSource()); }
+  isIndeterminate(): boolean { return this.paging.isIndeterminate(this.dataSource()); }
+  toggleAllSelection(): void { this.dataSource.update(rows => this.paging.toggleSelection(rows)); }
+
   getSelectedCount(): number { 
     return this.dataSource().filter(r => r.selected).length; 
   }

@@ -1,5 +1,5 @@
 import { Component, inject, OnInit } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import {  CommonModule , formatDate } from '@angular/common';
 import { ReactiveFormsModule, FormBuilder, Validators } from '@angular/forms';
 import { MatDialogRef, MAT_DIALOG_DATA, MatDialogModule } from '@angular/material/dialog';
 import { MatButtonModule } from '@angular/material/button';
@@ -109,17 +109,7 @@ import { RequisitionForm } from '../../services/requisitions.service';
         </div>
       </form>
     </div>
-  `,
-  styles: [`
-    .dialog-container { padding: 24px; }
-    .dialog-title { margin-bottom: 16px; color: #1976d2; }
-    .dialog-form { max-height: 70vh; overflow-y: auto; padding-right: 10px; }
-    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
-    .form-field.full-width { grid-column: 1 / -1; }
-    .section-header { font-weight: 500; color: #3f51b5; margin-top: 20px; margin-bottom: 12px; border-bottom: 1px solid #e0e0e0; padding-bottom: 4px; }
-    .dialog-actions { display: flex; justify-content: flex-end; margin-top: 24px; padding-top: 16px; border-top: 1px solid #e0e0e0; }
-    @media (max-width: 600px) { .form-grid { grid-template-columns: 1fr; } }
-  `]
+  `
 })
 export class RequisitionEditDialogComponent implements OnInit {
   private fb = inject(FormBuilder);
@@ -152,18 +142,20 @@ export class RequisitionEditDialogComponent implements OnInit {
   ngOnInit(): void {
     if (this.data?.item) {
       const item = this.data.item;
-      // Helper to format dates for HTML date inputs ('yyyy-MM-dd')
-      const formatDate = (date: string | undefined) => date ? new Date(date).toISOString().substring(0, 10) : '';
       
       this.form.patchValue({
         ...item,
-        dateRequested: formatDate(item.dateRequested),
-        checkedByDate: formatDate(item.checkedByDate),
-        approvedByDate: formatDate(item.approvedByDate),
-        issuedByDate: formatDate(item.issuedByDate),
-        receivedByDate: formatDate(item.receivedByDate),
+        dateRequested: this.toInputDate(item.dateRequested),
+        checkedByDate: this.toInputDate(item.checkedByDate),
+        approvedByDate: this.toInputDate(item.approvedByDate),
+        issuedByDate: this.toInputDate(item.issuedByDate),
+        receivedByDate: this.toInputDate(item.receivedByDate),
       });
     }
+  }
+
+  private toInputDate(value: string | null | undefined): string {
+    return value ? formatDate(value, 'yyyy-MM-dd', 'en-US') : '';
   }
 
   submit(): void {
@@ -171,13 +163,16 @@ export class RequisitionEditDialogComponent implements OnInit {
       this.form.markAllAsTouched();
       return;
     }
-    const formData = this.form.value;
-    for (const key in formData) {
-        if (key.toLowerCase().includes('date') && formData[key as keyof typeof formData] === '') {
-            (formData as any)[key] = null;
-        }
-    }
-    this.dialogRef.close({ ...this.data.item, ...formData });
+    const values = this.form.getRawValue();
+    const dateFields = ['dateRequested', 'checkedByDate', 'approvedByDate', 'issuedByDate', 'receivedByDate'] as const;
+    const dates = Object.fromEntries(dateFields.map(field => {
+      const value = values[field] ?? '';
+      const saved = this.data.item[field];
+      const date = value === this.toInputDate(saved) ? saved ?? null
+        : value ? new Date(`${value}T00:00:00`).toISOString() : null;
+      return [field, date];
+    }));
+    this.dialogRef.close({ ...this.data.item, ...values, ...dates });
   }
 
   close(): void { this.dialogRef.close(); }

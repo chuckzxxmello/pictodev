@@ -1,42 +1,27 @@
-<nav class="sidebar">
-  <div class="sidebar-header">
-    <img src="assets/images/logo-icon.png" class="logo-img" />
-    <h2 class="sidebar-text-to-hide" style="text-shadow: 2px 2px 4px rgba(0,0,0,0.5);">PICTOtrackr</h2>
-    <div class="sidebar-user">
-      <span>{{ currentUser()?.email || currentUser()?.username }}</span>
-    </div>
+<nav aria-label="Main navigation" [class.open]="isExpanded" (keydown.escape)="collapseSidebar()">
+  <button type="button" class="brand" (click)="isExpanded ? collapseSidebar() : expandSidebar()"
+          [attr.aria-expanded]="isExpanded" aria-label="Toggle navigation">
+    <img src="assets/images/logo-icon.png" alt="">
+    <span>PICTO<strong>trackr</strong></span>
+  </button>
+  <div class="links">
+    @for (link of menuLinks; track link.path) {
+      @if (canShow(link)) {
+        <a [routerLink]="link.path" routerLinkActive="active" ariaCurrentWhenActive="page"
+           [attr.aria-label]="link.label" (click)="collapseSidebar()">
+          <img [src]="link.icon" alt=""><span>{{ link.label }}</span>
+        </a>
+      }
+    }
   </div>
-
-  <div class="sidebar-menu">
-    <ul>
-
-      <ng-container *ngFor="let link of menuLinks">
-        <li *ngIf="canShow(link)">
-          <a [routerLink]="[link.path]" 
-             [class.active]="isActiveRoute(link.path)" 
-             class="menu-item">
-
-            <ng-container *ngIf="link.icon?.includes('assets/'); else matIcon">
-              <img [src]="link.icon" class="menu-img" alt="{{ link.label }}" />
-            </ng-container>
-            <ng-template #matIcon>
-              <mat-icon>{{ link.icon }}</mat-icon>
-            </ng-template>
-
-            <span>{{ link.label }}</span>
-          </a>
-        </li>
-      </ng-container>
-    </ul>
+  <div class="profile">
+    <b>{{ currentUser()?.username?.charAt(0)?.toUpperCase() }}</b>
+    <span>{{ currentUser()?.username }}<small>{{ currentUser()?.role }}</small></span>
   </div>
-
-  <div class="sidebar-footer">
-    <a (click)="logout()" class="menu-item" style="cursor:pointer;">
-      <img src="assets/icons/user.png" alt="Logout" class="menu-img" />
-      <span>Log out</span>
-    </a>
-    <div class="sidebar-user">
-      <span>© 2025. All Rights Reserved.</span>
-    </div>
-  </div>
+  <button type="button" class="logout" (click)="logout()" aria-label="Log out">
+    <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+      <path d="M10 4H4v16h6M8 12h13m-5-5 5 5-5 5"/>
+    </svg>
+    <span>Log out</span>
+  </button>
 </nav>

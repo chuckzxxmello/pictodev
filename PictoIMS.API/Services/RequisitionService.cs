@@ -13,11 +13,13 @@ namespace PictoIMS.API.Services
     {
         private readonly ApplicationDbContext _context;
         private readonly ILogger<RequisitionService> _logger;
+        private readonly AuditTrail _audit;
 
-        public RequisitionService(ApplicationDbContext context, ILogger<RequisitionService> logger)
+        public RequisitionService(ApplicationDbContext context, ILogger<RequisitionService> logger, AuditTrail audit)
         {
             _context = context ?? throw new ArgumentNullException(nameof(context));
             _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+            _audit = audit;
         }
 
         #region Active Requisition Operations
@@ -88,6 +90,7 @@ namespace PictoIMS.API.Services
                 }
 
                 _context.RequisitionForms.Add(form);
+                _audit.Add("Requisition created", form.RsNumber ?? form.RfId);
                 await _context.SaveChangesAsync();
 
                 _logger.LogInformation("Created new requisition form with ID {RfId} by {CreatedBy}",
@@ -126,8 +129,8 @@ namespace PictoIMS.API.Services
             existing.ReceivedByName = form.ReceivedByName;
             existing.ReceivedByPosition = form.ReceivedByPosition;
             existing.ReceivedByDate = form.ReceivedByDate;
-            existing.IsArchived = form.IsArchived;
 
+            _audit.AddUpdate("Requisition updated", existing.RsNumber ?? existing.RfId, existing);
             await _context.SaveChangesAsync();
             return true;
         }
@@ -229,6 +232,7 @@ namespace PictoIMS.API.Services
 
                 _context.RequisitionArchives.Add(archive);
                 _context.RequisitionForms.Remove(form);
+                _audit.Add("Requisition archived", form.RsNumber ?? form.RfId);
 
                 await _context.SaveChangesAsync();
                 await transaction.CommitAsync();
@@ -287,6 +291,8 @@ namespace PictoIMS.API.Services
 
                 _context.RequisitionArchives.AddRange(archives);
                 _context.RequisitionForms.RemoveRange(forms);
+                foreach (var form in forms)
+                    _audit.Add("Requisition archived", form.RsNumber ?? form.RfId);
 
                 await _context.SaveChangesAsync();
                 await transaction.CommitAsync();
@@ -319,6 +325,7 @@ namespace PictoIMS.API.Services
                 }
 
                 _context.RequisitionArchives.Remove(archive);
+                _audit.Add("Requisition permanently deleted", archive.RsNumber ?? archive.RfId);
                 await _context.SaveChangesAsync();
 
                 _logger.LogInformation("Permanently deleted archived requisition form with ID {RfId}", id);
@@ -374,6 +381,7 @@ namespace PictoIMS.API.Services
                 };
 
                 _context.RequisitionForms.Add(restoredForm);
+                _audit.Add("Requisition restored", restoredForm.RsNumber ?? restoredForm.RfId);
                 _context.RequisitionArchives.Remove(archive);
 
                 await _context.SaveChangesAsync();
@@ -498,6 +506,8 @@ namespace PictoIMS.API.Services
                 if (!dryRun && count > 0)
                 {
                     _context.RequisitionArchives.RemoveRange(expiredArchives);
+                    foreach (var archive in expiredArchives)
+                        _audit.Add("Expired requisition removed", archive.RsNumber ?? archive.RfId);
                     await _context.SaveChangesAsync();
 
                     _logger.LogInformation("Cleaned up {Count} expired archived records", count);
@@ -525,7 +535,11 @@ namespace PictoIMS.API.Services
                 // Group workflow statuses on the DB side
                 var statusCounts = await _context.RequisitionForms
                     .Where(f => !f.IsArchived)
-                    .GroupBy(f => f.WorkflowStatus)
+                    .GroupBy(f => f.ReceivedByDate.HasValue ? "Completed"
+                        : f.IssuedByDate.HasValue ? "Issued"
+                        : f.ApprovedByDate.HasValue ? "Approved"
+                        : f.CheckedByDate.HasValue ? "Checked"
+                        : "Pending")
                     .Select(g => new { Status = g.Key, Count = g.Count() })
                     .ToListAsync();
 

@@ -7,6 +7,8 @@ namespace PictoIMS.API.Controllers
 {
     [Route("api/[controller]")]
     [ApiController]
+    [Authorize(Roles = AccessRoles.Admin)]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     public class UsersController : ControllerBase
     {
         private readonly IUserService _userService;
@@ -20,7 +22,6 @@ namespace PictoIMS.API.Controllers
 
         // GET: api/users
         [HttpGet]
-        [AllowAnonymous] // Remove this in production and add proper authorization
         public async Task<ActionResult<IEnumerable<UserResponseDto>>> GetUsers()
         {
             try
@@ -48,7 +49,6 @@ namespace PictoIMS.API.Controllers
 
         // GET: api/users/{id}
         [HttpGet("{id}")]
-        [AllowAnonymous] // Remove this in production and add proper authorization
         public async Task<ActionResult<UserResponseDto>> GetUser(int id)
         {
             try
@@ -79,7 +79,6 @@ namespace PictoIMS.API.Controllers
 
         // POST: api/users
         [HttpPost]
-        [AllowAnonymous] // Remove this in production and add proper authorization
         public async Task<ActionResult<UserResponseDto>> CreateUser(CreateUserDto createUserDto)
         {
             try
@@ -140,7 +139,6 @@ namespace PictoIMS.API.Controllers
 
         // PUT: api/users/{id}
         [HttpPut("{id}")]
-        [AllowAnonymous] // Remove this in production and add proper authorization
         public async Task<ActionResult<UserResponseDto>> UpdateUser(int id, UpdateUserDto updateUserDto)
         {
             try
@@ -192,7 +190,6 @@ namespace PictoIMS.API.Controllers
 
         // DELETE: api/users/{id}
         [HttpDelete("{id}")]
-        [AllowAnonymous] // Remove this in production and add proper authorization
         public async Task<IActionResult> DeleteUser(int id)
         {
             try
@@ -203,6 +200,10 @@ namespace PictoIMS.API.Controllers
 
                 return NoContent();
             }
+            catch (InvalidOperationException ex)
+            {
+                return Conflict(ex.Message);
+            }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error deleting user with ID: {UserId}", id);
@@ -212,7 +213,6 @@ namespace PictoIMS.API.Controllers
 
         // POST: api/users/bulk-delete
         [HttpPost("bulk-delete")]
-        [AllowAnonymous] // Remove this in production and add proper authorization
         public async Task<IActionResult> DeleteUsersBulk([FromBody] BulkDeleteRequest request)
         {
             try
@@ -236,6 +236,10 @@ namespace PictoIMS.API.Controllers
 
                 return NoContent();
             }
+            catch (InvalidOperationException ex)
+            {
+                return Conflict(ex.Message);
+            }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error bulk deleting users");
@@ -245,7 +249,6 @@ namespace PictoIMS.API.Controllers
 
         // GET: api/users/username/{username}
         [HttpGet("username/{username}")]
-        [AllowAnonymous] // Remove this in production and add proper authorization
         public async Task<ActionResult<UserResponseDto>> GetUserByUsername(string username)
         {
             try

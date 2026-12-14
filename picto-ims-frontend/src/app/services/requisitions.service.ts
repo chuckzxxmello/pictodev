@@ -75,19 +75,12 @@ export interface SearchParams {
   providedIn: 'root'
 })
 export class RequisitionsService {
-  // --- FIX ---
-  // The base URL was pointing to the Angular development server's address.
-  // It needs to point to your .NET backend API, including the port and controller name.
-  // Your Swagger screenshots show the backend is on port 5265 and the controller route is /api/Requisition.
-  // While this is hardcoded here for the fix, the best practice is to put this URL 
-  // in your environment.ts file (e.g., environment.apiUrl).
-  private readonly API_BASE_URL = 'http://192.168.1.7:5265/api/Requisition';
+  private readonly API_BASE_URL = `${environment.apiUrl}/Requisition`;
 
   constructor(private readonly http: HttpClient) {}
 
   /** --- Active Requisitions --- */
   getAll(): Observable<RequisitionForm[]> {
-    // This will now correctly call http://192.168.1.7:5265/api/Requisition
     return this.http.get<RequisitionForm[]>(this.API_BASE_URL);
   }
 

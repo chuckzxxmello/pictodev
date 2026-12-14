@@ -40,6 +40,13 @@ export interface InventoryArchive {
   selected?: boolean;
 }
 
+export interface ArchivedStockTotal {
+  category: string;
+  year: number;
+  month: number;
+  count: number;
+}
+
 export interface InventoryFilters {
   search?: string;
   category?: string;
@@ -76,12 +83,6 @@ export interface UpdatePictoInventoryRequest {
 
 // New interface for soft delete requests
 export interface SoftDeleteRequest {
-  reason?: string;
-  deletedBy?: string;
-}
-
-export interface BulkSoftDeleteRequest {
-  itemIds: number[];
   reason?: string;
   deletedBy?: string;
 }
@@ -153,18 +154,10 @@ export class InventoryService {
       );
   }
 
-  /** Soft delete multiple inventory items - moves to archive with user tracking */
-  softDeleteInventoryBulk(ids: number[], reason?: string, deletedBy?: string): Observable<any> {
-    const request: BulkSoftDeleteRequest = {
-      itemIds: ids,
-      reason: reason || 'Bulk deletion',
-      deletedBy: deletedBy
-    };
-    
-    return this.http.post(`${this.API_BASE_URL}/inventory/bulk-soft-delete`, request)
-      .pipe(
-        catchError(this.handleError)
-      );
+  /** Move the selected inventory IDs to the archive. */
+  softDeleteInventoryBulk(ids: number[]): Observable<unknown> {
+    return this.http.post(`${this.API_BASE_URL}/inventory/bulk-soft-delete`, ids)
+      .pipe(catchError(this.handleError));
   }
 
   /** Hard delete from archive (permanent deletion) - Uses archive ID */
@@ -213,8 +206,8 @@ export class InventoryService {
   }
 
   /** Get consumption analytics for dashboard */
-  getConsumptionAnalytics(): Observable<any[]> {
-    return this.http.get<any[]>(`${this.API_BASE_URL}/inventory/analytics/consumption`)
+  getConsumptionAnalytics(): Observable<ArchivedStockTotal[]> {
+    return this.http.get<ArchivedStockTotal[]>(`${this.API_BASE_URL}/inventory/analytics/consumption`)
       .pipe(
         tap(data => console.log('Analytics data received:', data)),
         catchError(this.handleError)

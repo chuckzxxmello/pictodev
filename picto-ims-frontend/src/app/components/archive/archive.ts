@@ -1,3 +1,5 @@
+import { TablePager, TablePaging } from '../tables/table-pager';
+import { AuthService } from '../../services/auth.service';
 import { Component, inject, signal, OnInit, OnDestroy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterModule, Router } from '@angular/router';
@@ -6,7 +8,6 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 import { FormsModule } from '@angular/forms';
 import { MatTableModule } from '@angular/material/table';
 import { MatButtonModule } from '@angular/material/button';
-import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatCheckboxModule } from '@angular/material/checkbox';
@@ -27,12 +28,12 @@ type ArchiveItem = (InventoryArchive | RequisitionArchive) & { selected?: boolea
   selector: 'app-archive',
   standalone: true,
   imports: [
+    TablePager,
     CommonModule,
     RouterModule,
     MatFormFieldModule,
     MatInputModule,
     MatButtonModule,
-    MatIconModule,
     MatTableModule,
     MatCheckboxModule,
     MatSlideToggleModule,
@@ -43,15 +44,16 @@ type ArchiveItem = (InventoryArchive | RequisitionArchive) & { selected?: boolea
   ],
   template: `
   <div class="layout">
-    <app-sidebar [class.collapsed]="isCollapsed" (toggle)="isCollapsed = !isCollapsed"></app-sidebar>
+    <app-sidebar />
 
     <div class="content">
       <header class="top-header">
         <div class="header-left">
-          <h2>Archive</h2>
+          <h1>Archive</h1>
+          <p>Archived items and requests</p>
         </div>
         <div class="header-right">
-          <img src="assets/images/header-right.png" alt="pgc logo" class="header-img">
+          <img src="assets/images/header-right.png" alt="Provincial Government of Cavite" class="header-img">
         </div>
       </header>
 
@@ -60,12 +62,13 @@ type ArchiveItem = (InventoryArchive | RequisitionArchive) & { selected?: boolea
 
           <div class="table-controls">
             <div class="controls-left">
+              @if (getSelectedCount()) { <span class="pictoselected">{{ getSelectedCount() }} selected</span> }
               <mat-slide-toggle [checked]="archiveType === 'requisition'"
                                 (change)="switchArchiveType($event.checked ? 'requisition' : 'inventory')">
-                Viewing: {{ archiveType === 'inventory' ? 'Inventory' : 'Requisitions' }}
+                {{ archiveType === 'inventory' ? 'Inventory' : 'Requisitions' }}
               </mat-slide-toggle>
               <button mat-stroked-button class="export-btn" (click)="exportCSV()">Export</button>
-              <button mat-stroked-button
+              <button *ngIf="canPermanentlyDelete()" mat-stroked-button
                       [disabled]="getSelectedCount() === 0"
                       (click)="openDeleteDialog(getSelectedItems())"
                       color="warn">
@@ -73,19 +76,17 @@ type ArchiveItem = (InventoryArchive | RequisitionArchive) & { selected?: boolea
               </button>
             </div>
             <div class="controls-right">
-              <mat-form-field appearance="outline" class="search-field">
-                <mat-label>Search...</mat-label>
-                <input matInput (input)="onSearch($event)" placeholder="Serial No., RS Id., Name...">
-              </mat-form-field>
+              <label class="pictofilter"><span class="pictosr">Search archive</span><input type="search" (input)="onSearch($event)" placeholder="Search archive" title="Serial No., RS Id., Name..."></label>
+              <app-table-pager [paging]="paging" [total]="dataSource().length" />
             </div>
           </div>
 
           <div class="table-container">
-            <table mat-table [dataSource]="dataSource()" class="data-table">
+            <table mat-table [dataSource]="paging.slice(dataSource())" class="data-table">
 
               <ng-container matColumnDef="select">
                 <th mat-header-cell *matHeaderCellDef>
-                  <mat-checkbox [checked]="isAllSelected()"
+                  <mat-checkbox aria-label="Select all rows on this page" [checked]="isAllSelected()"
                                 [indeterminate]="isIndeterminate()"
                                 (change)="toggleAllSelection()">
                   </mat-checkbox>
@@ -176,72 +177,24 @@ type ArchiveItem = (InventoryArchive | RequisitionArchive) & { selected?: boolea
               <tr mat-row *matRowDef="let row; columns: displayedColumns;" [class.selected-row]="row.selected"></tr>
 
             </table>
+            @if (!dataSource().length) { <div class="no-data">No matching records.</div> }
           </div>
         </div>
       </div>
     </div>
   </div>
-`,
-  styles: [`
-    .sidebar {
-      position: sticky;
-    }
-
-    .layout {
-      display: flex;
-    }
-
-    .content { flex:1; padding:10px; width:100%; }
-    .top-header { 
-      height: 60px; 
-      background: white; 
-      display: flex; 
-      justify-content: space-between; 
-      align-items: center; 
-      padding: 0 24px; 
-      box-shadow: 0 2px 4px rgba(0,0,0,0.05);
-      border-bottom: 1px solid #e5e7eb;
-    } 
-    .content-area { padding:24px; flex:1; }
-    .table-section { background:white; border-radius:12px; overflow:hidden; border:1px solid #e5e7eb; }
-    .table-controls { display:flex; justify-content:space-between; padding:20px 24px; border-bottom:1px solid #f3f4f6; align-items: center; }
-    .controls-left { display:flex; gap:8px; align-items: center; }
-
-    .controls-left button {
-      border-radius: 10px;
-      height: 47px;
-    }
-
-    /* Hover effect for the Export button */
-    .export-btn:hover {
-      background-color: #28a745 !important; /* Green */
-      color: white !important;
-    }
-
-    .table-container { overflow-x:auto; }
-    .data-table { width:100%; border-spacing:0; font-size:0.875rem; }
-    .data-table th { background:#f9fafb; padding:16px 12px; font-weight:600; border-bottom:2px solid #e5e7eb; text-align:left; }
-    .data-table td { padding:12px; border-bottom:1px solid #f3f4f6; }
-    .selected-row { background-color:#eff6ff !important; }
-    .data-table tr:hover { background-color:#f9fafb; }
-    .header-img {
-      width: auto;
-      height: 60px;
-      padding-bottom: 10px;
-    }
-
-    .search-field {
-      width: 300px;
-    }
-  `]
+`
 })
 export class Archive implements OnInit, OnDestroy {
+  readonly paging = new TablePaging();
+  private readonly archiveAuth = inject(AuthService);
+  canPermanentlyDelete(): boolean {
+    return this.archiveAuth.hasRole('Admin');
+  }
   private inventoryService = inject(InventoryService);
   private requisitionsService = inject(RequisitionsService);
   private dialog = inject(MatDialog);
   private snack = inject(MatSnackBar);
-
-  isCollapsed = false;
   archiveType: 'inventory' | 'requisition' = 'inventory';
   dataSource = signal<ArchiveItem[]>([]);
   originalDataSource: ArchiveItem[] = [];
@@ -280,6 +233,7 @@ export class Archive implements OnInit, OnDestroy {
   }
   
   onSearch(event: Event) {
+    this.paging.reset();
     const val = (event.target as HTMLInputElement).value.toLowerCase();
     if (!val) {
       this.dataSource.set([...this.originalDataSource]);
@@ -304,18 +258,10 @@ export class Archive implements OnInit, OnDestroy {
     this.dataSource.set(filtered);
   }
 
-  isAllSelected = () => this.dataSource().length > 0 && this.dataSource().every(r => r.selected);
-  
-  isIndeterminate = () => {
-    const count = this.getSelectedCount();
-    return count > 0 && count < this.dataSource().length;
-  };
-  
-  toggleAllSelection = () => {
-    const allSelected = this.isAllSelected();
-    this.dataSource.update(items => items.map(i => ({ ...i, selected: !allSelected })));
-  };
-  
+  isAllSelected(): boolean { return this.paging.allSelected(this.dataSource()); }
+  isIndeterminate(): boolean { return this.paging.isIndeterminate(this.dataSource()); }
+  toggleAllSelection(): void { this.dataSource.update(rows => this.paging.toggleSelection(rows)); }
+
   getSelectedItems = () => this.dataSource().filter(r => r.selected);
   getSelectedCount = () => this.getSelectedItems().length;
   
@@ -437,6 +383,7 @@ export class Archive implements OnInit, OnDestroy {
   }
 
   async switchArchiveType(type: 'inventory' | 'requisition') {
+    this.paging.reset();
     this.archiveType = type;
     // Reset search input
     const searchInput = document.querySelector('.controls-right input') as HTMLInputElement;

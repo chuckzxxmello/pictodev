@@ -8,11 +8,13 @@ namespace PictoIMS.API.Services
     {
         private readonly ApplicationDbContext _context;
         private readonly ILogger<InventoryService> _logger;
+        private readonly AuditTrail _audit;
 
-        public InventoryService(ApplicationDbContext context, ILogger<InventoryService> logger)
+        public InventoryService(ApplicationDbContext context, ILogger<InventoryService> logger, AuditTrail audit)
         {
             _context = context;
             _logger = logger;
+            _audit = audit;
         }
 
         public async Task<List<PictoInventory>> GetAllAsync()
@@ -45,8 +47,13 @@ namespace PictoIMS.API.Services
         {
             try
             {
+                await using var transaction = await _context.Database.BeginTransactionAsync();
+                item.DateAdded = item.DateAdded.Date;
                 _context.PictoInventories.Add(item);
                 await _context.SaveChangesAsync();
+                _audit.Add("Inventory created", $"#{item.ItemId} · {item.ItemName}");
+                await _context.SaveChangesAsync();
+                await transaction.CommitAsync();
                 return item;
             }
             catch (Exception ex)
@@ -70,10 +77,11 @@ namespace PictoIMS.API.Services
                 existing.Unit = item.Unit;
                 existing.Location = item.Location;
                 existing.Status = item.Status;
-                existing.DateAdded = item.DateAdded;
+                existing.DateAdded = item.DateAdded.Date;
                 existing.SerialNumber = item.SerialNumber;
-                existing.StockThreshold = item.StockThreshold; // Update stock threshold
+                existing.StockThreshold = item.StockThreshold;
 
+                _audit.AddUpdate("Inventory updated", $"#{existing.ItemId} · {existing.ItemName}", existing);
                 await _context.SaveChangesAsync();
                 return true;
             }
@@ -112,6 +120,7 @@ namespace PictoIMS.API.Services
 
                 _context.InventoryArchives.Add(archive);
                 _context.PictoInventories.Remove(item);
+                _audit.Add("Inventory archived", $"#{item.ItemId} · {item.ItemName}");
                 await _context.SaveChangesAsync();
                 return true;
             }
@@ -154,6 +163,7 @@ namespace PictoIMS.API.Services
 
                     _context.InventoryArchives.Add(archive);
                     _context.PictoInventories.Remove(item);
+                    _audit.Add("Inventory archived", $"#{item.ItemId} · {item.ItemName}");
                 }
 
                 await _context.SaveChangesAsync();
@@ -174,6 +184,7 @@ namespace PictoIMS.API.Services
                 if (archive == null) return false;
 
                 _context.InventoryArchives.Remove(archive);
+                _audit.Add("Inventory permanently deleted", $"#{archive.OriginalItemId} · {archive.ItemName}");
                 await _context.SaveChangesAsync();
                 return true;
             }

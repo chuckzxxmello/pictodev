@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore.Storage;
 ﻿using Microsoft.EntityFrameworkCore;
 using PictoIMS.API.Data;
 using PictoIMS.API.Models;
@@ -9,11 +10,13 @@ namespace PictoIMS.API.Services
     {
         private readonly ApplicationDbContext _context;
         private readonly ILogger<UserService> _logger;
+        private readonly AuditTrail _audit;
 
-        public UserService(ApplicationDbContext context, ILogger<UserService> logger)
+        public UserService(ApplicationDbContext context, ILogger<UserService> logger, AuditTrail audit)
         {
             _context = context;
             _logger = logger;
+            _audit = audit;
         }
 
         public async Task<IEnumerable<User>> GetAllUsersAsync()
@@ -75,6 +78,8 @@ namespace PictoIMS.API.Services
                 if (string.IsNullOrWhiteSpace(createUserDto.Role))
                     throw new ArgumentException("Role is required");
 
+                await using var transaction = await BeginAccountChangeAsync();
+
                 // Check if username already exists
                 if (await UsernameExistsAsync(createUserDto.Username))
                     throw new InvalidOperationException($"Username '{createUserDto.Username}' already exists");
@@ -84,9 +89,8 @@ namespace PictoIMS.API.Services
                     throw new InvalidOperationException($"Email '{createUserDto.Email}' already exists");
 
                 // Validate role
-                var allowedRoles = new[] { "Admin", "Manager", "User" };
-                if (!allowedRoles.Contains(createUserDto.Role))
-                    throw new ArgumentException($"Invalid role. Allowed roles: {string.Join(", ", allowedRoles)}");
+                if (!AccessRoles.IsKnown(createUserDto.Role))
+                    throw new ArgumentException("Role must be Admin, Manager or User.");
 
                 // Hash the password
                 string passwordHash = BCrypt.Net.BCrypt.HashPassword(createUserDto.Password, 12);
@@ -104,8 +108,10 @@ namespace PictoIMS.API.Services
                 };
 
                 _context.Users.Add(user);
+                _audit.Add("Account created", user.Username, newRole: user.Role);
                 await _context.SaveChangesAsync();
 
+                await transaction.CommitAsync();
                 _logger.LogInformation("User created successfully: {Username}", user.Username);
                 return user;
             }
@@ -120,6 +126,7 @@ namespace PictoIMS.API.Services
         {
             try
             {
+                await using var transaction = await BeginAccountChangeAsync();
                 var existingUser = await GetUserByIdAsync(id);
                 if (existingUser == null)
                     return null;
@@ -143,10 +150,15 @@ namespace PictoIMS.API.Services
                 // Validate role (if changing)
                 if (!string.IsNullOrWhiteSpace(updateUserDto.Role))
                 {
-                    var allowedRoles = new[] { "Admin", "Manager", "User" };
-                    if (!allowedRoles.Contains(updateUserDto.Role))
-                        throw new ArgumentException($"Invalid role. Allowed roles: {string.Join(", ", allowedRoles)}");
+                    if (!AccessRoles.IsKnown(updateUserDto.Role))
+                    throw new ArgumentException("Role must be Admin, Manager or User.");
                 }
+
+                var previousRole = existingUser.Role;
+                var previousUsername = existingUser.Username;
+                var passwordChanged = !string.IsNullOrWhiteSpace(updateUserDto.Password);
+                if (updateUserDto.Role is AccessRoles.User or AccessRoles.Manager)
+                    await EnsureAdminRemainsAsync([existingUser]);
 
                 // Update fields if provided
                 if (!string.IsNullOrWhiteSpace(updateUserDto.Username))
@@ -167,7 +179,17 @@ namespace PictoIMS.API.Services
                 if (updateUserDto.Phone != null)
                     existingUser.Phone = string.IsNullOrWhiteSpace(updateUserDto.Phone) ? null : updateUserDto.Phone.Trim();
 
+                var roleChanged = previousRole != existingUser.Role;
+                if (roleChanged || passwordChanged || previousUsername != existingUser.Username)
+                    existingUser.SessionVersion = Guid.NewGuid();
+
+                _audit.Add(roleChanged ? "Role changed" : "Account updated", existingUser.Username,
+                    previousRole: roleChanged ? previousRole : null,
+                    newRole: roleChanged ? existingUser.Role : null);
+                if (passwordChanged)
+                    _audit.Add("Password reset", existingUser.Username);
                 await _context.SaveChangesAsync();
+                await transaction.CommitAsync();
 
                 _logger.LogInformation("User updated successfully: {Username}", existingUser.Username);
                 return existingUser;
@@ -183,12 +205,16 @@ namespace PictoIMS.API.Services
         {
             try
             {
+                await using var transaction = await BeginAccountChangeAsync();
                 var user = await GetUserByIdAsync(id);
                 if (user == null)
                     return false;
 
+                await EnsureAdminRemainsAsync([user]);
+                _audit.Add("Account deleted", user.Username, previousRole: user.Role);
                 _context.Users.Remove(user);
                 await _context.SaveChangesAsync();
+                await transaction.CommitAsync();
 
                 _logger.LogInformation("User deleted successfully: {Username}", user.Username);
                 return true;
@@ -207,6 +233,7 @@ namespace PictoIMS.API.Services
                 if (userIds == null || !userIds.Any())
                     return false;
 
+                await using var transaction = await BeginAccountChangeAsync();
                 var users = await _context.Users
                     .Where(u => userIds.Contains(u.UserId))
                     .ToListAsync();
@@ -214,8 +241,12 @@ namespace PictoIMS.API.Services
                 if (!users.Any())
                     return false;
 
+                await EnsureAdminRemainsAsync(users);
+                foreach (var user in users)
+                    _audit.Add("Account deleted", user.Username, previousRole: user.Role);
                 _context.Users.RemoveRange(users);
                 await _context.SaveChangesAsync();
+                await transaction.CommitAsync();
 
                 _logger.LogInformation("Bulk deleted {Count} users", users.Count);
                 return true;
@@ -225,6 +256,36 @@ namespace PictoIMS.API.Services
                 _logger.LogError(ex, "Error bulk deleting users");
                 throw;
             }
+        }
+
+        private async Task<IDbContextTransaction> BeginAccountChangeAsync()
+        {
+            var transaction = await _context.Database.BeginTransactionAsync();
+            try
+            {
+                await _context.Database.ExecuteSqlRawAsync("LOCK TABLE public.users IN SHARE ROW EXCLUSIVE MODE");
+                var actorId = _audit.Actor.UserId;
+                var sessionVersion = _audit.ActorSessionVersion;
+                if (!await _context.Users.AnyAsync(user => user.UserId == actorId &&
+                    user.Role == AccessRoles.Admin && user.SessionVersion == sessionVersion))
+                    throw new InvalidOperationException("The administrator session changed. Sign in again.");
+
+                return transaction;
+            }
+            catch
+            {
+                await transaction.DisposeAsync();
+                throw;
+            }
+        }
+
+        private async Task EnsureAdminRemainsAsync(IEnumerable<User> affected)
+        {
+            var adminIds = affected.Where(user => user.Role == AccessRoles.Admin)
+                .Select(user => user.UserId).ToArray();
+            if (adminIds.Length != 0 && !await _context.Users.AnyAsync(user =>
+                    user.Role == AccessRoles.Admin && !adminIds.Contains(user.UserId)))
+                throw new InvalidOperationException("At least one administrator must remain.");
         }
 
         public async Task<bool> UserExistsAsync(int id)

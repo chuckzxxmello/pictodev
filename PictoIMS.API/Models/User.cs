@@ -38,6 +38,9 @@ namespace PictoIMS.API.Models
         [Column("phone")]
         public string? Phone { get; set; }
 
+        [Column("session_version")]
+        public Guid SessionVersion { get; set; } = Guid.NewGuid();
+
         [Column("date_created")]
         public DateTime DateCreated { get; set; } = DateTime.UtcNow;
     }

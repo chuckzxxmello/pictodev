@@ -1,47 +1,38 @@
 import { HttpInterceptorFn, HttpErrorResponse } from '@angular/common/http';
 import { inject } from '@angular/core';
-import { AuthService } from '../services/auth.service';
-import { environment } from '../../environments/environment';
 import { catchError, retry, throwError, timeout, timer } from 'rxjs';
+import { environment } from '../../environments/environment';
+import { AuthService } from '../services/auth.service';
 
 export const apiInterceptor: HttpInterceptorFn = (req, next) => {
-  const authService = inject(AuthService);
-
-  // Add auth token if available
-  const authToken = authService.getToken();
-  let authReq = req;
-
-  if (authToken) {
-    authReq = req.clone({
-      headers: req.headers.set('Authorization', `Bearer ${authToken}`)
-    });
+  if (!req.url.startsWith(`${environment.apiUrl}/`)) {
+    return next(req);
   }
 
-  // Add common headers
-  const apiReq = authReq.clone({
-    headers: authReq.headers
-      .set('Content-Type', 'application/json')
-      .set('Accept', 'application/json')
-  });
+  const authService = inject(AuthService);
+  const token = authService.getToken();
+  let headers = req.headers.set('Accept', 'application/json');
+  if (token) {
+    headers = headers.set('Authorization', `Bearer ${token}`);
+  }
 
-  return next(apiReq).pipe(
+  const canRetry = req.method === 'GET' || req.method === 'HEAD';
+  return next(req.clone({ headers })).pipe(
     timeout(environment.apiTimeout),
     retry({
-      count: 2,
+      count: canRetry ? 2 : 0,
       delay: (error, retryCount) => {
-        if (error instanceof HttpErrorResponse) {
-          if (error.status >= 500 || error.status === 0) {
-            return timer(retryCount * 1000);
-          }
+        if (error instanceof HttpErrorResponse && (error.status >= 500 || error.status === 0)) {
+          return timer(retryCount * 1000);
         }
         return throwError(() => error);
       }
     }),
-    catchError((error: HttpErrorResponse) => {
+    catchError(error => {
       if (environment.enableLogging) {
         console.error('API Error:', error);
       }
-      if (error.status === 401) {
+      if (error instanceof HttpErrorResponse && error.status === 401 && token) {
         authService.logout();
       }
       return throwError(() => error);

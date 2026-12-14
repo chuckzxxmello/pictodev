@@ -1,11 +1,11 @@
+import { TablePager, TablePaging } from '../tables/table-pager';
 import { Component, inject, signal, OnInit, OnDestroy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterModule, Router } from '@angular/router';
 import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatTableModule } from '@angular/material/table';
-import { MatButtonModule } from '@angular/material/button';
-import { MatIconModule } from '@angular/material/icon'; 
+import { MatButtonModule } from '@angular/material/button'; 
 import { MatInputModule } from '@angular/material/input';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatSelectModule } from '@angular/material/select';
@@ -24,12 +24,12 @@ import { UserDeleteDialogComponent } from './users.delete';
   selector: 'app-users',
   standalone: true,
   imports: [
+    TablePager,
     CommonModule,
     RouterModule,
     MatFormFieldModule,
     MatInputModule,
     MatButtonModule,
-    MatIconModule,
     MatTableModule,
     MatCheckboxModule,
     MatSelectModule,
@@ -39,29 +39,29 @@ import { UserDeleteDialogComponent } from './users.delete';
   ],
   template: `
   <div class="layout">
-    <app-sidebar [class.collapsed]="isCollapsed" (toggle)="isCollapsed = !isCollapsed"></app-sidebar>
+    <app-sidebar />
 
     <div class="content">
       <header class="top-header">
         <div class="header-left">
-          <h2>User Management</h2>
+          <h1>User Management</h1>
+          <p>Accounts and access levels</p>
         </div>
         <div class="header-right">
-          <img src="assets/images/header-right.png" alt="pgc logo" class="header-img">
+          <img src="assets/images/header-right.png" alt="Provincial Government of Cavite" class="header-img">
         </div>
       </header>
 
       <div class="content-area">
-        <div class="table-section">
+          <div class="table-section">
 
           <!-- Table Controls -->
           <div class="table-controls">
             <div class="controls-left">
-              <button mat-stroked-button color="primary" class="add-btn" (click)="openAddDialog()">
-                Add
-              </button>
+              @if (getSelectedCount()) { <span class="pictoselected">{{ getSelectedCount() }} selected</span> }
+              <button mat-stroked-button color="primary" class="add-btn" (click)="openAddDialog()">+ Add user</button>
               <button mat-stroked-button class="edit-btn"
-                      [disabled]="!getSelectedUser()"
+                      [disabled]="getSelectedCount() !== 1"
                       (click)="openEditDialog(getSelectedUser()!)">
                 Edit
               </button>
@@ -79,55 +79,25 @@ import { UserDeleteDialogComponent } from './users.delete';
 -->
             </div>
             <div class="controls-right">
-              <mat-form-field appearance="outline" class="search-field">
-                <mat-label>Search users...</mat-label>
-                <input matInput (input)="onSearch($event)" placeholder="Name, username, email">
-              </mat-form-field>
-            </div>
-          </div>
-
-          <!-- Statistics Cards -->
-          <div class="stats-cards">
-            <div class="stat-card">
-              <div class="stat-info">
-                <span class="stat-number">{{ dataSource().length }}</span>
-                <span class="stat-label">Total Users</span>
-              </div>
-            </div>
-            <div class="stat-card">
-              <div class="stat-info">
-                <span class="stat-number">{{ getUsersByRole('Admin').length }}</span>
-                <span class="stat-label">Admins</span>
-              </div>
-            </div>
-            <div class="stat-card">
-              <div class="stat-info">
-                <span class="stat-number">{{ getUsersByRole('Manager').length }}</span>
-                <span class="stat-label">Managers</span>
-              </div>
-            </div>
-            <div class="stat-card">
-              <div class="stat-info">
-                <span class="stat-number">{{ getUsersByRole('User').length }}</span>
-                <span class="stat-label">Users</span>
-              </div>
+              <app-table-pager [paging]="paging" [total]="dataSource().length" />
+              <label class="pictofilter"><span class="pictosr">Search users</span><input type="search" (input)="onSearch($event)" placeholder="Search users" title="Name, username, email"></label>
             </div>
           </div>
 
           <!-- Table -->
           <div class="table-container">
-            <table mat-table [dataSource]="dataSource()" class="data-table">
+            <table mat-table [dataSource]="paging.slice(dataSource())" class="data-table">
 
               <!-- Select Column -->
               <ng-container matColumnDef="select">
                 <th mat-header-cell *matHeaderCellDef>
-                  <mat-checkbox [checked]="isAllSelected()"
+                  <mat-checkbox aria-label="Select all rows on this page" [checked]="isAllSelected()"
                                 [indeterminate]="isIndeterminate()"
                                 (change)="toggleAllSelection()">
                   </mat-checkbox>
                 </th>
                 <td mat-cell *matCellDef="let row">
-                  <mat-checkbox [(ngModel)]="row.selected"></mat-checkbox>
+                  <mat-checkbox (click)="$event.stopPropagation()" aria-label="Select user" [(ngModel)]="row.selected"></mat-checkbox>
                 </td>
               </ng-container>
 
@@ -183,11 +153,11 @@ import { UserDeleteDialogComponent } from './users.delete';
               <ng-container matColumnDef="actions">
                 <th mat-header-cell *matHeaderCellDef>Actions</th>
                 <td mat-cell *matCellDef="let element">
-                  <button mat-icon-button (click)="openEditDialog(element)" matTooltip="Edit User">
-                    <mat-icon>+</mat-icon>
+                  <button mat-button (click)="$event.stopPropagation(); openEditDialog(element)" matTooltip="Edit User">
+                    Edit
                   </button>
-                  <button mat-icon-button (click)="openDeleteDialog([element])" matTooltip="Delete User" color="warn">
-                    <mat-icon>-</mat-icon>
+                  <button mat-button (click)="$event.stopPropagation(); openDeleteDialog([element])" matTooltip="Delete User" color="warn">
+                    Delete
                   </button>
                 </td>
               </ng-container>
@@ -201,10 +171,10 @@ import { UserDeleteDialogComponent } from './users.delete';
             </table>
 
             <div *ngIf="dataSource().length === 0" class="empty-state">
-              <mat-icon class="empty-icon">group_off</mat-icon>
+              
               <h3>No Users Found</h3>
               <p>Get started by adding your first user.</p>
-              <button mat-raised-button color="primary" (click)="openAddDialog()">
+              <button mat-raised-button class="add-btn" (click)="openAddDialog()">
                 Add New User
               </button>
             </div>
@@ -213,292 +183,15 @@ import { UserDeleteDialogComponent } from './users.delete';
       </div>
     </div>
   </div>
-`,
-  styles: [`
-    .layout { 
-      display: flex; 
-      height: 100vh; 
-      transition: all 0.3s ease; 
-    }
-    
-    .content { 
-      flex: 1; 
-      padding: 10px; 
-      width: 100%; 
-      background: #f5f7fa;
-    }
-    
-    .top-header { 
-      height: 60px; 
-      background: white; 
-      display: flex; 
-      justify-content: space-between; 
-      align-items: center; 
-      padding: 0 24px; 
-      box-shadow: 0 2px 4px rgba(0,0,0,0.05);
-      border-bottom: 1px solid #e5e7eb;
-      border-radius: 8px;
-      margin-bottom: 20px;
-    }
-    
-    .header-img {  
-      width: auto;  
-      height: 50px; 
-    }
-    
-    .content-area { 
-      padding: 0 24px 24px; 
-      flex: 1; 
-    }
-    
-    .table-section { 
-      background: white; 
-      border-radius: 12px; 
-      overflow: hidden; 
-      border: 1px solid #e5e7eb;
-      box-shadow: 0 4px 6px rgba(0,0,0,0.05);
-    }
-    
-    .table-controls { 
-      display: flex; 
-      justify-content: space-between; 
-      align-items: center;
-      padding: 20px 24px; 
-      border-bottom: 1px solid #f3f4f6; 
-      background: #fafbfc;
-    }
-    
-    .controls-left { 
-      display: flex; 
-      gap: 12px; 
-      align-items: center;
-    }
-    
-    .controls-right {
-      min-width: 300px;
-    }
-    
-    .search-field {
-      width: 100%;
-    }
-    
-    .add-btn {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-    }
-    
-    .edit-btn, .export-btn {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-    }
-    
-    .stats-cards {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-      gap: 16px;
-      padding: 20px 24px;
-      background: #f8f9fa;
-      border-bottom: 1px solid #e5e7eb;
-    }
-    
-    .stat-card {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      padding: 16px;
-      background: white;
-      border-radius: 8px;
-      border: 1px solid #e5e7eb;
-      transition: transform 0.2s ease;
-    }
-    
-    .stat-card:hover {
-      transform: translateY(-2px);
-      box-shadow: 0 4px 12px rgba(0,0,0,0.1);
-    }
-    
-    .stat-icon {
-      font-size: 32px;
-      width: 40px;
-      height: 40px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      border-radius: 8px;
-    }
-    
-    .stat-icon.total { color: #1976d2; background: #e3f2fd; }
-    .stat-icon.admin { color: #d32f2f; background: #ffebee; }
-    .stat-icon.manager { color: #f57c00; background: #fff3e0; }
-    .stat-icon.user { color: #388e3c; background: #e8f5e8; }
-    
-    .stat-info {
-      display: flex;
-      flex-direction: column;
-    }
-    
-    .stat-number {
-      font-size: 24px;
-      font-weight: bold;
-      color: #333;
-    }
-    
-    .stat-label {
-      font-size: 12px;
-      color: #666;
-      text-transform: uppercase;
-      letter-spacing: 0.5px;
-    }
-    
-    .table-container { 
-      overflow-x: auto; 
-      position: relative;
-    }
-    
-    .data-table { 
-      width: 100%; 
-      border-spacing: 0; 
-      font-size: 0.875rem; 
-    }
-    
-    .data-table th { 
-      background: #f9fafb; 
-      padding: 16px 12px; 
-      font-weight: 600; 
-      border-bottom: 2px solid #e5e7eb; 
-      text-align: left; 
-      position: sticky;
-      top: 0;
-      z-index: 10;
-    }
-    
-    .data-table td { 
-      padding: 12px; 
-      border-bottom: 1px solid #f3f4f6; 
-    }
-    
-    .data-table tr:hover { 
-      background-color: #f8f9fa; 
-      cursor: pointer;
-    }
-    
-    .selected-row { 
-      background-color: #e3f2fd !important; 
-    }
-    
-    .user-cell {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-    }
-    
-    .user-avatar {
-      color: #666;
-      font-size: 20px;
-    }
-    
-    .username {
-      font-weight: 500;
-      color: #1976d2;
-    }
-    
-    .email {
-      color: #666;
-      font-size: 0.875rem;
-    }
-    
-    .role-badge {
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-      padding: 4px 12px;
-      border-radius: 16px;
-      font-size: 0.75rem;
-      font-weight: 500;
-      text-transform: uppercase;
-      letter-spacing: 0.5px;
-    }
-    
-    .role-badge.admin {
-      background: #ffebee;
-      color: #d32f2f;
-    }
-    
-    .role-badge.manager {
-      background: #fff3e0;
-      color: #f57c00;
-    }
-    
-    .role-badge.user {
-      background: #e8f5e8;
-      color: #388e3c;
-    }
-    
-    .role-badge.viewer {
-      background: #f3e5f5;
-      color: #7b1fa2;
-    }
-    
-    .role-icon {
-      font-size: 14px !important;
-      width: 14px;
-      height: 14px;
-    }
-    
-    .empty-state {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      padding: 64px 32px;
-      text-align: center;
-      color: #666;
-    }
-    
-    .empty-icon {
-      font-size: 64px;
-      color: #ccc;
-      margin-bottom: 16px;
-    }
-    
-    .empty-state h3 {
-      margin: 0 0 8px 0;
-      color: #333;
-    }
-    
-    .empty-state p {
-      margin: 0 0 24px 0;
-      color: #666;
-    }
-    
-    @media (max-width: 768px) {
-      .table-controls {
-        flex-direction: column;
-        gap: 16px;
-        align-items: stretch;
-      }
-      
-      .controls-left {
-        justify-content: center;
-        flex-wrap: wrap;
-      }
-      
-      .stats-cards {
-        grid-template-columns: 1fr 1fr;
-      }
-    }
-  `]
+`
 })
 
 export class Users implements OnInit, OnDestroy {
+  readonly paging = new TablePaging();
   private userService = inject(UserService);
   private dialog = inject(MatDialog);
   private snack = inject(MatSnackBar);
   private router = inject(Router);
-
-  isCollapsed = false;
   dataSource = signal<UserData[]>([]);
   originalDataSource: UserData[] = [];
   displayedColumns = ['select', 'username', 'fullName', 'email', 'phone', 'role', 'dateCreated', 'actions'];
@@ -525,6 +218,7 @@ export class Users implements OnInit, OnDestroy {
 
   /** --- Search --- */
   onSearch(event: Event) {
+    this.paging.reset();
     const target = event.target as HTMLInputElement;
     const val = target.value.toLowerCase();
     if (!val) { 
@@ -551,10 +245,6 @@ export class Users implements OnInit, OnDestroy {
       case 'Viewer': return 'visibility';
       default: return 'person';
     }
-  }
-
-  getUsersByRole(role: string): UserData[] {
-    return this.dataSource().filter(user => user.role === role);
   }
 
   /** --- Add Dialog --- */
@@ -699,19 +389,9 @@ export class Users implements OnInit, OnDestroy {
   }
 
   /** --- Selection Methods --- */
-  isAllSelected(): boolean { 
-    return this.dataSource().length > 0 && this.dataSource().every(u => u.selected); 
-  }
-  
-  isIndeterminate(): boolean { 
-    const selectedCount = this.dataSource().filter(u => u.selected).length; 
-    return selectedCount > 0 && selectedCount < this.dataSource().length; 
-  }
-  
-  toggleAllSelection(): void { 
-    const allSelected = this.isAllSelected(); 
-    this.dataSource().forEach(u => u.selected = !allSelected); 
-  }
+  isAllSelected(): boolean { return this.paging.allSelected(this.dataSource()); }
+  isIndeterminate(): boolean { return this.paging.isIndeterminate(this.dataSource()); }
+  toggleAllSelection(): void { this.dataSource.update(rows => this.paging.toggleSelection(rows)); }
 
   toggleRowSelection(user: UserData): void {
     user.selected = !user.selected;

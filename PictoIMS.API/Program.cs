@@ -1,3 +1,7 @@
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.RateLimiting;
+using System.Security.Cryptography;
+using System.Threading.RateLimiting;
 ﻿using Microsoft.EntityFrameworkCore;
 using Microsoft.OpenApi.Models;
 using PictoIMS.API.Data;
@@ -23,19 +27,31 @@ builder.Services.AddDbContext<ApplicationDbContext>(options =>
 
 // Register app services
 builder.Services.AddScoped<IAuthService, AuthService>();
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<AuditTrail>();
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy("SignIn", http => RateLimitPartition.GetFixedWindowLimiter(
+        http.Connection.RemoteIpAddress?.ToString() ?? "local",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 30, Window = TimeSpan.FromMinutes(1) }));
+});
 builder.Services.AddScoped<IRequisitionService, RequisitionService>();
 builder.Services.AddScoped<IInventoryService, InventoryService>();
 builder.Services.AddScoped<IUserService, UserService>(); // ✅ NEW User Service with BCrypt.Net
 
 // Add authentication with JWT Bearer
-var jwtKey = builder.Configuration["Jwt:Key"];
-var jwtIssuer = builder.Configuration["Jwt:Issuer"];
-var jwtAudience = builder.Configuration["Jwt:Audience"];
+// The repository's example setting is public. Use a deployment secret or a fresh local key.
+var configuredKey = Environment.GetEnvironmentVariable("Jwt__Key");
+var keyBytes = string.IsNullOrEmpty(configuredKey)
+    ? RandomNumberGenerator.GetBytes(32)
+    : Encoding.UTF8.GetBytes(configuredKey);
+if (keyBytes.Length < 32)
+    throw new InvalidOperationException("Jwt__Key must be at least 32 bytes.");
 
-if (string.IsNullOrEmpty(jwtKey))
-{
-    throw new Exception("JWT Secret Key is not configured.");
-}
+var sessions = new AccountSessions(new SymmetricSecurityKey(keyBytes),
+    builder.Configuration["Jwt:Issuer"], builder.Configuration["Jwt:Audience"]);
+builder.Services.AddSingleton(sessions);
 
 builder.Services.AddAuthentication(options =>
 {
@@ -51,14 +67,23 @@ builder.Services.AddAuthentication(options =>
         ValidateLifetime = true,
         ValidateIssuerSigningKey = true,
 
-        ValidIssuer = jwtIssuer,
-        ValidAudience = jwtAudience,
-        IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey)),
+        ValidIssuer = sessions.Issuer,
+        ValidAudience = sessions.Audience,
+        IssuerSigningKey = sessions.Key,
+        ValidAlgorithms = new[] { SecurityAlgorithms.HmacSha256 },
         ClockSkew = TimeSpan.Zero
+    };
+    options.Events = new JwtBearerEvents
+    {
+        OnTokenValidated = AccountSessions.ValidateAsync,
+        OnForbidden = AuditTrail.RecordDeniedAsync
     };
 });
 
-builder.Services.AddAuthorization();
+builder.Services.AddAuthorization(options =>
+{
+    options.FallbackPolicy = new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build();
+});
 
 builder.Services.AddControllers()
     .AddJsonOptions(options =>
@@ -102,52 +127,18 @@ builder.Services.AddSwaggerGen(c =>
     });
 });
 
-// =========================
-// CORS Policies
-// =========================
-builder.Services.AddCors(options =>
+// The bundled frontend and its development server call the API through a same-origin proxy.
+var corsOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
+builder.Services.AddCors(options => options.AddPolicy("Angular", policy =>
 {
-    // Development only - allows all origins
-    options.AddPolicy("AllowAngularApp", policy =>
-    {
-        policy.AllowAnyOrigin()
-              .AllowAnyHeader()
-              .AllowAnyMethod();
-    });
-});
+    policy.WithOrigins(corsOrigins).AllowAnyHeader().AllowAnyMethod();
+}));
 
-/*
-// If you want CORS configured only to specific origins, use this instead:
-
-builder.Services.AddCors(options =>
-{
-    // Angular Dev Client (default)
-    options.AddPolicy("AllowAngularDevClient", policy =>
-    {
-        policy.WithOrigins("http://localhost:4200", "http://192.168.1.7:4200") // Added IP address
-              .AllowAnyHeader()
-              .AllowAnyMethod();
-    });
-
-    // Extended policy with credentials
-    options.AddPolicy("AllowAngularApp", policy =>
-    {
-        policy.WithOrigins("http://localhost:4200", "http://192.168.1.7:4200") // Added IP address
-              .AllowAnyHeader()
-              .AllowAnyMethod()
-              .AllowCredentials();
-    });
-});
-
-*/
-
-// =========================
-// Build App
-// =========================
 var app = builder.Build();
-
-// Use CORS (pick your policy based on frontend need)
-app.UseCors("AllowAngularApp"); // ✅ switched to AllowAngularApp for credentials
+await using (var scope = app.Services.CreateAsyncScope())
+{
+    await AccessSchema.ApplyAsync(scope.ServiceProvider.GetRequiredService<ApplicationDbContext>());
+}
 
 if (app.Environment.IsDevelopment())
 {
@@ -163,6 +154,8 @@ if (app.Environment.IsDevelopment())
 app.UseHttpsRedirection();
 
 app.UseRouting();
+app.UseCors("Angular");
+app.UseRateLimiter();
 
 app.UseAuthentication();
 app.UseAuthorization();

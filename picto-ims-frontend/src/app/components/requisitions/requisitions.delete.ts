@@ -43,32 +43,7 @@ import { AuthService } from '../../services/auth.service';
         <button mat-flat-button color="warn" (click)="close(true)">Archive</button>
       </div>
     </div>
-  `,
-  styles: [`
-    .delete-dialog { padding: 0; max-width: 480px; }
-    .dialog-title { margin-bottom: 16px; color: #d32f2f; }
-    .content { padding: 0 0 16px 0; }
-    .item-details { background: #f5f5f5; padding: 12px; border-radius: 8px; margin: 12px 0; display: grid; gap: 6px; }
-    .dialog-actions { display: flex; gap: 12px; justify-content: flex-end; padding-top: 16px; border-top: 1px solid #e0e0e0; }
-    .user-info {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      padding: 12px 16px;
-      background: #e3f2fd;
-      border-radius: 6px;
-      margin: 16px 0 8px 0;
-      border: 1px solid #bbdefb;
-    }
-    .user-text {
-      font-size: 0.875rem;
-      color: #1565c0;
-    }
-    
-    .user-text strong {
-      color: #0d47a1;
-    }
-  `]
+  `
 })
 export class RequisitionDeleteDialogComponent {
   private dialogRef = inject(MatDialogRef<RequisitionDeleteDialogComponent>);

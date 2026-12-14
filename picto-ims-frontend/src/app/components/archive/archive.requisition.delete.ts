@@ -43,67 +43,7 @@ import { MatIconModule } from '@angular/material/icon';
         </button>
       </div>
     </div>
-  `,
-  styles: [`
-    .delete-dialog {
-      padding: 0;
-      max-width: 400px;
-    }
-    
-    .dialog-title {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      margin-bottom: 16px;
-      color: #d32f2f;
-    }
-    
-    .warning-icon {
-      font-size: 24px;
-    }
-    
-    .content {
-      padding: 0 0 16px 0;
-    }
-    
-    .item-details {
-      background: #f5f5f5;
-      padding: 12px;
-      border-radius: 4px;
-      margin: 12px 0;
-    }
-    
-    .item-details strong {
-      display: block;
-      font-size: 16px;
-      margin-bottom: 4px;
-    }
-    
-    .item-id, .item-serial {
-      display: block;
-      font-size: 12px;
-      color: #666;
-      margin-bottom: 2px;
-    }
-    
-    .warning-text {
-      color: #d32f2f;
-      font-weight: 500;
-      margin-top: 12px;
-    }
-    
-    .dialog-actions {
-      display: flex;
-      gap: 12px;
-      justify-content: flex-end;
-      padding-top: 16px;
-      border-top: 1px solid #e0e0e0;
-    }
-    
-    .cancel-btn {
-      color: #666;
-    }
-  `]
+  `
 })
 export class ArchiveRequisitionDeleteDialogComponent {
   private dialogRef = inject(MatDialogRef<ArchiveRequisitionDeleteDialogComponent>);
